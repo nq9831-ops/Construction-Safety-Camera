@@ -118,9 +118,10 @@ public struct CapturePipeline {
             .map { String(format: "%02x", $0) }
             .joined()
 
-        // 2. 解密前的原图必须先可解码，否则水印无从合成
-        guard let source = CGImageSourceCreateWithData(input.originalData as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+        // 2. 解密前的原图必须先可解码，否则水印无从合成。
+        //    走 `ImageDecoder` 而不是裸 `CGImageSource`：后者不读 EXIF 方向，
+        //    会把水印按歪的方向烧进像素（不可逆）。
+        guard let image = ImageDecoder.decode(input.originalData) else {
             throw CapturePipelineError.undecodableOriginal
         }
 

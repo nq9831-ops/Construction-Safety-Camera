@@ -222,7 +222,8 @@ public struct ThumbnailRenderer: Sendable {
     public func cachedThumbnail(forPhotoId photoId: String, rootURL: URL) -> CGImage? {
         guard let relPath = try? relativePath(forPhotoId: photoId) else { return nil }
         let target = rootURL.appendingPathComponent(relPath)
-        guard let source = CGImageSourceCreateWithURL(target as CFURL, nil) else { return nil }
-        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+        // 缩略图落盘时是正向位图，仍走一次 ImageDecoder：缓存可能来自旧版本
+        // （那时没做方向归一化），读的时候再归一化能把存量缓存一起救回来。
+        return ImageDecoder.decode(contentsOf: target)
     }
 }
