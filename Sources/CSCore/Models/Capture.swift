@@ -34,6 +34,14 @@ public final class Capture {
     public var addressCache: String?
     public var note: String?
 
+    /// 进「最近删除」的时刻。`nil` 表示正常可见。
+    ///
+    /// 软删除而非直接物理删除：工地上误删一张取证照的代价很高（现场往往已经
+    /// 回不去了），而图库形态的「最近删除」是用户已经习惯的兑错路径。
+    /// 落盘文件在软删除阶段**一个也不动**，只有彻底删除（或超过保留期清理）才走
+    /// `CaptureDeleter`。
+    public var deletedAt: Date?
+
     @Relationship(deleteRule: .cascade, inverse: \Photo.capture)
     public var photos: [Photo] = []
 
@@ -55,7 +63,8 @@ public final class Capture {
         lat: Double,
         lng: Double,
         addressCache: String? = nil,
-        note: String? = nil
+        note: String? = nil,
+        deletedAt: Date? = nil
     ) {
         self.id = id
         self.projectId = projectId
@@ -70,5 +79,6 @@ public final class Capture {
         self.lng = lng
         self.addressCache = addressCache
         self.note = note
+        self.deletedAt = deletedAt
     }
 }
