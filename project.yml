@@ -44,6 +44,9 @@ targets:
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: 用于在照片水印中记录拍摄地点。
         INFOPLIST_KEY_NSFaceIDUsageDescription: 用于启动时验证身份，保护本地取证数据。
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        # 允许横屏。不开这一项，`WatermarkPreviewMetrics` 里那套横竖屏判断永远不会被触发
+        # ——手机转了，App 不转，代码写了也等于没写。
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
 
