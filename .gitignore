@@ -3,6 +3,7 @@
 
 # 天枢运行时本地状态（会话数据库、本地技能），不入库
 .rivet/
+.rivet.md
 
 # 依赖
 node_modules/
@@ -10,6 +11,7 @@ node_modules/
 
 # 构建产物
 .build/
+.build-*/
 dist/
 build/
 out/
