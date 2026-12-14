@@ -65,5 +65,5 @@ Apple 示例代码页面本身是 SPA，`/tutorials/data/.../samplecode/<slug>.j
 
 | 项 | 说明 |
 | --- | --- |
-| Control Widget + `CameraCaptureIntent` | 让 Action Button / 锁屏入口真正出现（详见第一节） |
+| Control Widget + `CameraCaptureIntent` | ✅ 已实现：`ControlWidget/CaptureControl.swift` + `Shared/CaptureIntent.swift`，按官方要求编入三处（主 App / CaptureControl / SecureCapture）；模拟器构建通过，`PlugIns/CaptureControl.appex` 已嵌入主 App。**未验证**：真机「设置 → 相机 → 相机控制」里是否出现本 App（需真机确认） |
 | 下载官方示例 zip | 需另找正确下载路径；当前只建了索引 |
