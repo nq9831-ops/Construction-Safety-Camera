@@ -25,6 +25,8 @@ targets:
     dependencies:
       - package: CSCore
         product: CSCore
+      - target: SecureCapture
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera
@@ -40,3 +42,47 @@ targets:
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
+
+  # 锁屏 / 相机键直启的取证扩展。
+  #
+  # 部署目标单独设为 18.0：LockedCameraCapture 框架自 iOS 18.0 起提供
+  # （部分 API 18.1），而已核实其 swiftinterface 的 @available 标注。
+  # 主 App 保持 17.0——iOS 17 设备上系统不会加载本扩展。
+  #
+  # extension point identifier 取自 Xcode 官方模板
+  # （Application Extension/Capture Extension.xctemplate 的 TemplateInfo.plist）：
+  # `com.apple.securecapture`。
+  SecureCapture:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Extension
+      - path: App/Camera/CameraSession.swift
+      - path: App/Camera/CameraPreview.swift
+      - path: App/Camera/CameraLaunchCoordinator.swift
+    dependencies:
+      - package: CSCore
+        product: CSCore
+    info:
+      path: Extension/Info.plist
+      properties:
+        CFBundleDisplayName: 安全取证
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.securecapture
+        # 安装器要求 appex 的 Info.plist 必须有 NSExtension 字典，否则报
+        # MIInstallerErrorDomain error 39（实测）。而 Xcode 官方模板只给了
+        # EXAppExtensionAttributes。两者并存：EX* 供 ExtensionKit 运行时，
+        # NSExtension 供安装器识别。
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.securecapture
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.SecureCapture
+        DEVELOPMENT_TEAM: H4FTZZFAAH
+        CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.0"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
