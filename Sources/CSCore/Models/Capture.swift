@@ -37,6 +37,11 @@ public final class Capture {
     @Relationship(deleteRule: .cascade, inverse: \Photo.capture)
     public var photos: [Photo] = []
 
+    public var tags: [Tag] = []
+
+    @Relationship(deleteRule: .cascade, inverse: \AuditLog.capture)
+    public var auditLogs: [AuditLog] = []
+
     public init(
         id: String = UUID().uuidString,
         projectId: String? = nil,

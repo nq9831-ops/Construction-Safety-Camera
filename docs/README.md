@@ -21,12 +21,12 @@
 
 | 项 | 状态 |
 | --- | --- |
-| 数据模型 | 5 / 9 实体已实现（缺 `Template` / `WatermarkRule` / `Tag` / `AuditLog` / `FileAsset`） |
+| 数据模型 | 10 实体已实现：Project / Site / Category / Template / WatermarkRule / Capture / Photo / FileAsset / Tag / AuditLog |
 | 加密文件层 | 未开始 |
 | 水印合成 | 未开始 |
 | PDF 导出 | 未开始 |
 | UI 与相机 | 未开始；真机 iPhone 17 Pro 已就绪，代码签名缺失（阻塞真机部署） |
-| 可运行测试 | 3 个（数据模型语义） |
+| 可运行测试 | 7 个（数据模型语义 3 + 关系级联 4） |
 
 ## 仓库结构
 

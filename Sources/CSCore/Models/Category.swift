@@ -8,6 +8,9 @@ public final class Category {
     public var name: String
     public var sortOrder: Int
 
+    @Relationship(deleteRule: .cascade, inverse: \Template.category)
+    public var templates: [Template] = []
+
     public init(
         id: String = UUID().uuidString,
         name: String,

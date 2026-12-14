@@ -22,6 +22,9 @@ public final class Photo {
     public var originalHash: String?
     public var thumbPath: String?
 
+    @Relationship(deleteRule: .cascade, inverse: \FileAsset.photo)
+    public var fileAssets: [FileAsset] = []
+
     public var capture: Capture?
 
     public var role: PhotoRole {
