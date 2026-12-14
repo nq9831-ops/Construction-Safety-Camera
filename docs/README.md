@@ -10,6 +10,7 @@
 | [`architecture.md`](architecture.md) | **系统长什么样**——三条不可妥协约束、分层与依赖方向、核心建模原则、数据模型与字段语义 | 数据结构或模块边界变化时 |
 | [`roadmap.md`](roadmap.md) | **按什么顺序做、怎么验收**——基础功能清单、Wave 1~5 分波、PRD 表述修正、验证边界、待验证项 | 计划推进或验证结论变化时 |
 | [`ui-design.md`](ui-design.md) | **界面怎么做**——设计原则、视觉 token、五个界面线框、验收判据、竞品实测结论 | 界面方案变化时 |
+| [`apple-resources.md`](apple-resources.md) | **遵守哪些 Apple 规范**——官方硬性约束、相关示例代码索引、设计与字体资源、落到代码层的约定 | 引入新系统能力时 |
 
 ## 权威顺序
 
@@ -47,6 +48,14 @@ Construction-Safety-Camera Public/
 ```
 
 逻辑层与界面层分离的用意：`CSCore` 不依赖 UIKit / SwiftUI / AVFoundation，可在 macOS 上用 `swift test` 验证，不必每次走模拟器。依赖方向铁律是 **App → Core，绝不反向**。
+
+## 开发规范（硬约束）
+
+1. **以 Apple 官方文档与示例代码为准**。涉及系统框架的行为，先查 `docs/apple-resources.md` 与其中的原始数据（`docs/apple/`），不凭记忆断言。
+2. **不编造 API**。签名拿不准时读本地 SDK 头文件或 `.swiftinterface`，读不到就写明未实现的原因，不写"看起来对"的代码。
+3. **不捆绑第三方**。引入依赖前必须论证；当前运行时零第三方依赖。
+4. **界面用系统组件**：SF Symbols、系统字体、语义色；不自造手势。
+5. 抓取外部资料失败时如实标注障碍（如代理阻断），不把推断写成结论。
 
 ## 文档维护规则
 
