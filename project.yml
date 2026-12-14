@@ -56,7 +56,7 @@ targets:
   # （Application Extension/Capture Extension.xctemplate 的 TemplateInfo.plist）：
   # `com.apple.securecapture`。
   SecureCapture:
-    type: app-extension
+    type: extensionkit-extension
     platform: iOS
     deploymentTarget: "18.0"
     sources:
@@ -72,13 +72,14 @@ targets:
       path: Extension/Info.plist
       properties:
         CFBundleDisplayName: 安全取证
+        # ExtensionKit 扩展只认 `EXAppExtensionAttributes`。
+        # 这里**不能**再加 `NSExtension` 字典：那是传统 App Extension 的登记方式，
+        # 两者并存会让系统按传统扩展去注册 `com.apple.securecapture` 这个
+        # （传统体系里并不存在的）extension point，结果就是
+        # 「设置 → 相机 → 相机控制 → 锁屏时的相机访问」里看不到本 App。
+        # Xcode 官方模板（Capture Extension.xctemplate）也只写这一项。
         EXAppExtensionAttributes:
           EXExtensionPointIdentifier: com.apple.securecapture
-        # XcodeGen 2.49.1 不支持 extensionKitExtension target type（实测三种
-        # 写法均被拒），只能以传统 app-extension 打包，因此安装器要求这个字典。
-        # 代价是系统可能按传统扩展注册，导致「锁屏相机访问」里看不到本 App。
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.securecapture
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.SecureCapture
