@@ -40,6 +40,7 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: 安全影像
         INFOPLIST_KEY_NSCameraUsageDescription: 用于拍摄施工安全巡检照片，只允许现场实拍。
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: 用于录制巡检视频时的现场声音。
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: 用于在照片水印中记录拍摄地点。
         INFOPLIST_KEY_NSFaceIDUsageDescription: 用于启动时验证身份，保护本地取证数据。
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
