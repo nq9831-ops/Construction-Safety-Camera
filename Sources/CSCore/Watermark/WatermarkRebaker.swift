@@ -17,11 +17,23 @@ public struct WatermarkRebaker {
     private let store: FileStore
     private let crypto: FileCrypto
     private let thumbnails: ThumbnailRenderer
+    /// 缩略图缓存根（`Caches/`）。
+    ///
+    /// 不能拿 `store.root`（那是 Documents）凑——缩略图写在 `Caches/thumbs/`，
+    /// 落库路径是 `Caches/thumbs/…`。传错根会把图写到 `Documents/thumbs/`，
+    /// 网格读不到，看起来就是「重烧了但图没变」。
+    private let thumbRootURL: URL
 
-    public init(store: FileStore, crypto: FileCrypto, thumbnails: ThumbnailRenderer) {
+    public init(
+        store: FileStore,
+        crypto: FileCrypto,
+        thumbnails: ThumbnailRenderer,
+        thumbRootURL: URL = URL.cachesDirectory
+    ) {
         self.store = store
         self.crypto = crypto
         self.thumbnails = thumbnails
+        self.thumbRootURL = thumbRootURL
     }
 
     /// 重烧一条记录的水印图。
@@ -72,7 +84,7 @@ public struct WatermarkRebaker {
         if let thumbPath = photo.thumbPath, !thumbPath.isEmpty,
            let thumb = thumbnails.makeThumbnail(from: rendered),
            let thumbJPEG = try? thumbnails.jpegData(from: thumb) {
-            try? thumbnails.writeJPEG(thumb, forPhotoId: photo.id, rootURL: store.root)
+            try? thumbnails.writeJPEG(thumb, forPhotoId: photo.id, rootURL: thumbRootURL)
         }
 
         // 4. 留痕：写明重烧时的上下文，避免日后无法解释像素为何与初版不同

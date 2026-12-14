@@ -12,6 +12,7 @@ import CoreGraphics
 final class WatermarkRebakerTests: XCTestCase {
 
     private var base: URL!
+    private var cacheRoot: URL!
     private var store: FileStore!
     private var crypto: FileCrypto!
     private var context: ModelContext!
@@ -22,6 +23,10 @@ final class WatermarkRebakerTests: XCTestCase {
             .appendingPathComponent("rebake-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
         store = FileStore(rootURL: base.appendingPathComponent("Documents", isDirectory: true))
+        // 缩略图写在 Caches/ 而不是 Documents/ 下——与生产同构，
+        // 路径传错时这条测试能直接抓住。
+        cacheRoot = base.appendingPathComponent("Caches", isDirectory: true)
+        try FileManager.default.createDirectory(at: cacheRoot, withIntermediateDirectories: true)
         crypto = try FileCrypto(keyData: Data(repeating: 9, count: 32))
         let container = try ModelContainerFactory.makeContainer(isStoredInMemoryOnly: true)
         context = ModelContext(container)
@@ -72,6 +77,14 @@ final class WatermarkRebakerTests: XCTestCase {
         context.insert(capture)
         context.insert(photo)
         photo.capture = capture
+
+        // 图库网格显示的是缩略图（独立文件）。给它写一张「旧缩略图」，
+        // 才能验证重烧也把它一并刷新——否则网格里看到的仍是旧图。
+        let thumbRel = try thumbnails.assetRelPath(forPhotoId: photo.id)
+        photo.thumbPath = thumbRel
+        if let oldThumb = thumbnails.makeThumbnail(from: image) {
+            try thumbnails.writeJPEG(oldThumb, forPhotoId: photo.id, rootURL: cacheRoot)
+        }
         return capture
     }
 
@@ -98,6 +111,26 @@ final class WatermarkRebakerTests: XCTestCase {
         let after = try watermarkedBytes(capture)
         XCTAssertNotEqual(after, Data("OLD-WATERMARK".utf8), "水印图必须被重新生成")
         XCTAssertGreaterThan(after.count, 100, "重烧结果应是一张图，而不是占位文本")
+    }
+
+    /// 图库网格显示的是缩略图（独立文件）。若重烧只覆写水印图而不重建缩略图，
+    /// 用户回到网格看到的还是旧图——会直接判定功能坏了。
+    func testRebakeRefreshesThumbnail() throws {
+        let capture = try makeCapture()
+        let photo = try XCTUnwrap(capture.photos.first)
+        let thumbRel = try XCTUnwrap(photo.thumbPath)
+        // thumbPath 是落库形态（带 `Caches/` 前缀），文件实际在缓存根之下。
+        let storageRel = ThumbnailRenderer.storagePath(fromAssetRelPath: thumbRel)
+        let url = cacheRoot.appendingPathComponent(storageRel)
+        let before = try Data(contentsOf: url)
+
+        try WatermarkRebaker(
+            store: store, crypto: crypto, thumbnails: thumbnails, thumbRootURL: cacheRoot
+        )
+        .rebake(capture, inspectorName: "张三", layout: WatermarkLayout(), in: context)
+
+        let after = try Data(contentsOf: url)
+        XCTAssertNotEqual(before, after, "缩略图必须随水印重建，否则网格里看到的还是旧图")
     }
 
     /// 最硬的一条：原图是取证底片，重烧只碰水印副本。
