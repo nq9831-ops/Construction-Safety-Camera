@@ -1,0 +1,42 @@
+name: ConstructionSafetyCamera
+
+options:
+  bundleIdPrefix: com.nq9831
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  groupSortPosition: top
+  developmentLanguage: zh-Hans
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+
+packages:
+  CSCore:
+    path: .
+
+targets:
+  ConstructionSafetyCamera:
+    type: application
+    platform: iOS
+    sources:
+      - path: App
+    dependencies:
+      - package: CSCore
+        product: CSCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera
+        DEVELOPMENT_TEAM: T4478WRBWT
+        CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.0"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 安全影像
+        INFOPLIST_KEY_NSCameraUsageDescription: 用于拍摄施工安全巡检照片，只允许现场实拍。
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: 用于在照片水印中记录拍摄地点。
+        INFOPLIST_KEY_NSFaceIDUsageDescription: 用于启动时验证身份，保护本地取证数据。
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        TARGETED_DEVICE_FAMILY: "1"
+        SUPPORTS_MACCATALYST: NO

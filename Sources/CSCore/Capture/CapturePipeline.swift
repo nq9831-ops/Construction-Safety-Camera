@@ -1,0 +1,205 @@
+import Foundation
+import CoreGraphics
+import ImageIO
+import CryptoKit
+import SwiftData
+import UniformTypeIdentifiers
+
+/// 拍摄流水线的输入。
+///
+/// `originalData` 是**已编码的原图字节**——真实链路里由
+/// `AVCapturePhoto.fileDataRepresentation()` 给出。用编码后字节而非裸像素入参，
+/// 是因为原图哈希必须对"最终落盘的那串字节"计算，事后才可复算比对。
+public struct CaptureInput: Sendable {
+    public var originalData: Data
+    public var categoryId: String
+    public var templateId: String?
+    public var itemName: String
+    public var projectId: String?
+    public var siteId: String?
+    /// 拍摄时工程名。烧录进像素，此后永不改写。
+    public var projectNameSnapshot: String
+    /// 拍摄时地点名。烧录进像素，此后永不改写。
+    public var siteNameSnapshot: String
+    public var capturedAt: Date
+    public var lat: Double
+    public var lng: Double
+    public var addressCache: String?
+    public var note: String?
+    public var photoRole: PhotoRole
+    /// 水印字段，按绘制顺序。
+    public var watermarkFields: [WatermarkField]
+    public var watermarkLayout: WatermarkLayout
+
+    public init(
+        originalData: Data,
+        categoryId: String,
+        templateId: String? = nil,
+        itemName: String,
+        projectId: String? = nil,
+        siteId: String? = nil,
+        projectNameSnapshot: String,
+        siteNameSnapshot: String,
+        capturedAt: Date = .now,
+        lat: Double,
+        lng: Double,
+        addressCache: String? = nil,
+        note: String? = nil,
+        photoRole: PhotoRole = .cover,
+        watermarkFields: [WatermarkField],
+        watermarkLayout: WatermarkLayout = WatermarkLayout()
+    ) {
+        self.originalData = originalData
+        self.categoryId = categoryId
+        self.templateId = templateId
+        self.itemName = itemName
+        self.projectId = projectId
+        self.siteId = siteId
+        self.projectNameSnapshot = projectNameSnapshot
+        self.siteNameSnapshot = siteNameSnapshot
+        self.capturedAt = capturedAt
+        self.lat = lat
+        self.lng = lng
+        self.addressCache = addressCache
+        self.note = note
+        self.photoRole = photoRole
+        self.watermarkFields = watermarkFields
+        self.watermarkLayout = watermarkLayout
+    }
+}
+
+/// 流水线产物。既有落盘路径，也有已入库的实体，便于调用方与测试核对。
+public struct CaptureResult: Sendable {
+    public let captureId: String
+    public let photoId: String
+    public let originalRelPath: String
+    public let watermarkedRelPath: String
+    public let thumbnailRelPath: String
+    /// 对 `originalData` 字节计算的 SHA-256（小写 hex）。
+    public let originalHash: String
+}
+
+public enum CapturePipelineError: Error, Equatable {
+    case undecodableOriginal
+    case watermarkRenderFailed
+    case encodeFailed
+}
+
+/// 拍摄流水线：原图字节 → 哈希 → 加密落盘 → 水印合成 → 加密落盘 → 缩略图 → 入库。
+///
+/// 刻意不依赖 AVFoundation 与 PhotosUI：相机采集留在 App 层，这里只处理
+/// "已经拿到一张图之后要发生什么"。因此它能在 macOS 的 `swift test` 里被完整覆盖，
+/// 不需要真机、不需要摄像头。
+@MainActor
+public struct CapturePipeline {
+    private let crypto: FileCrypto
+    private let store: FileStore
+    private let thumbnails: ThumbnailRenderer
+    /// 缩略图根目录。与加密文件的 root 分开，因为缩略图放 `Caches/`（系统可回收），
+    /// 加密文件放 `Documents/`（需备份保护）。
+    private let thumbRootURL: URL
+
+    public init(
+        crypto: FileCrypto,
+        store: FileStore,
+        thumbnails: ThumbnailRenderer = ThumbnailRenderer(),
+        thumbRootURL: URL
+    ) {
+        self.crypto = crypto
+        self.store = store
+        self.thumbnails = thumbnails
+        self.thumbRootURL = thumbRootURL
+    }
+
+    /// 执行全链路并写入 `context`。调用方负责 `context.save()`。
+    public func run(_ input: CaptureInput, in context: ModelContext) throws -> CaptureResult {
+        // 1. 哈希：对编码后字节计算，事后可从落盘文件复算
+        let hash = SHA256.hash(data: input.originalData)
+            .map { String(format: "%02x", $0) }
+            .joined()
+
+        // 2. 解密前的原图必须先可解码，否则水印无从合成
+        guard let source = CGImageSourceCreateWithData(input.originalData as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
+            throw CapturePipelineError.undecodableOriginal
+        }
+
+        let captureId = UUID().uuidString
+        let photoId = UUID().uuidString
+
+        // 3. 原图加密落盘
+        let originalRelPath = "Photos/original/\(captureId).enc"
+        try store.write(try crypto.encrypt(input.originalData), to: originalRelPath)
+
+        // 4. 水印合成（在原图副本上，原图不动）
+        let rendered = WatermarkRenderer.render(
+            image: image,
+            fields: input.watermarkFields,
+            layout: input.watermarkLayout
+        )
+        guard let watermarkedData = try? thumbnails.jpegData(from: rendered, quality: 0.85) else {
+            throw CapturePipelineError.encodeFailed
+        }
+
+        // 5. 水印图加密落盘
+        let watermarkedRelPath = "Photos/watermarked/\(captureId).enc"
+        try store.write(try crypto.encrypt(watermarkedData), to: watermarkedRelPath)
+
+        // 6. 缩略图：明文 JPEG，供台账滚动时直接解码，避免逐条解密
+        guard let thumb = thumbnails.makeThumbnail(from: image) else {
+            throw CapturePipelineError.watermarkRenderFailed
+        }
+        try thumbnails.writeJPEG(thumb, forPhotoId: photoId, rootURL: thumbRootURL)
+        let thumbRelPath = try thumbnails.assetRelPath(forPhotoId: photoId)
+
+        // 7. 入库：Capture 1:N Photo 1:N FileAsset
+        let capture = Capture(
+            id: captureId,
+            projectId: input.projectId,
+            siteId: input.siteId,
+            categoryId: input.categoryId,
+            templateId: input.templateId,
+            itemName: input.itemName,
+            projectNameSnapshot: input.projectNameSnapshot,
+            siteNameSnapshot: input.siteNameSnapshot,
+            capturedAt: input.capturedAt,
+            lat: input.lat,
+            lng: input.lng,
+            addressCache: input.addressCache,
+            note: input.note
+        )
+        let photo = Photo(
+            id: photoId,
+            role: input.photoRole,
+            originalPath: originalRelPath,
+            watermarkedPath: watermarkedRelPath,
+            originalHash: hash,
+            thumbPath: thumbRelPath
+        )
+        context.insert(capture)
+        context.insert(photo)
+        photo.capture = capture
+
+        let assets = [
+            FileAsset(kind: .original, relPath: originalRelPath,
+                      isEncrypted: true, byteSize: input.originalData.count),
+            FileAsset(kind: .watermarked, relPath: watermarkedRelPath,
+                      isEncrypted: true, byteSize: watermarkedData.count),
+            FileAsset(kind: .thumb, relPath: thumbRelPath,
+                      isEncrypted: false, byteSize: 0),
+        ]
+        for asset in assets {
+            context.insert(asset)
+            asset.photo = photo
+        }
+
+        return CaptureResult(
+            captureId: captureId,
+            photoId: photoId,
+            originalRelPath: originalRelPath,
+            watermarkedRelPath: watermarkedRelPath,
+            thumbnailRelPath: thumbRelPath,
+            originalHash: hash
+        )
+    }
+}
