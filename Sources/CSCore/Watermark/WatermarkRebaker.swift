@@ -55,7 +55,10 @@ public struct WatermarkRebaker {
             fieldOrder: layout.fieldOrder,
             categoryName: categoryName
         )
-        let rendered = WatermarkRenderer.render(image: image, fields: fields, layout: layout)
+        // 与拍摄链路同一条换算：原图是 4032 宽，11pt 的字铺在上面就是一条糊线。
+        // 重烧的调用方常常只传默认 layout，这里必须自己按画幅放大。
+        let scaledLayout = layout.scaledForImageWidth(CGFloat(image.width))
+        let rendered = WatermarkRenderer.render(image: image, fields: fields, layout: scaledLayout)
 
         guard let jpeg = try? thumbnails.jpegData(from: rendered, quality: 0.85) else {
             return false
