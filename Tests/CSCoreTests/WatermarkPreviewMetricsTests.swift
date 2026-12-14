@@ -72,4 +72,54 @@ final class WatermarkPreviewMetricsTests: XCTestCase {
         let metrics = WatermarkPreviewMetrics(layout: WatermarkLayout(), previewSize: .zero)
         XCTAssertEqual(metrics.fontSize, WatermarkPreviewMetrics.minimumReadableFontSize, accuracy: 0.01)
     }
+
+    // MARK: - 横竖屏
+
+    /// 竖屏检测：高大于宽。
+    func testPortraitOrientationDetected() {
+        let metrics = WatermarkPreviewMetrics(
+            layout: WatermarkLayout(),
+            previewSize: CGSize(width: 390, height: 700)
+        )
+        XCTAssertEqual(metrics.orientation, .portrait)
+    }
+
+    /// 横屏检测：宽大于高。
+    func testLandscapeOrientationDetected() {
+        let metrics = WatermarkPreviewMetrics(
+            layout: WatermarkLayout(),
+            previewSize: CGSize(width: 844, height: 390)
+        )
+        XCTAssertEqual(metrics.orientation, .landscape)
+    }
+
+    /// 横屏时水印不能占满整条边——否则一条长文案会从画面左端拉到右端，挡住主体。
+    func testLandscapeLimitsWatermarkWidth() {
+        let landscape = WatermarkPreviewMetrics(
+            layout: WatermarkLayout(),
+            previewSize: CGSize(width: 844, height: 390)
+        )
+        XCTAssertLessThanOrEqual(landscape.maxLineWidth, 844 * 0.5 + 0.5)
+        XCTAssertLessThan(landscape.maxLineWidth, 844 * 0.9, "横屏不该沿用竖屏的 90% 宽度")
+    }
+
+    /// 竖屏保留 90% 宽度：一行字段本来就长，给窄了会折行。
+    func testPortraitKeepsWideWatermark() {
+        let portrait = WatermarkPreviewMetrics(
+            layout: WatermarkLayout(),
+            previewSize: CGSize(width: 390, height: 700)
+        )
+        XCTAssertGreaterThan(portrait.maxLineWidth, 390 * 0.8)
+    }
+
+    /// 朝向变化不该影响字号换算规则（字号只看宽度）。
+    func testOrientationDoesNotChangeFontRule() {
+        let portrait = WatermarkPreviewMetrics(
+            layout: WatermarkLayout(), previewSize: CGSize(width: 390, height: 700)
+        )
+        let landscape = WatermarkPreviewMetrics(
+            layout: WatermarkLayout(), previewSize: CGSize(width: 390, height: 200)
+        )
+        XCTAssertEqual(portrait.fontSize, landscape.fontSize, accuracy: 0.01)
+    }
 }

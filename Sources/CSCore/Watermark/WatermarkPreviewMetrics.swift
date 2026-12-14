@@ -11,6 +11,12 @@ import CoreGraphics
 /// 而不是逐像素对齐——后者在手机屏幕尺寸上做不到，也没必要。
 public struct WatermarkPreviewMetrics: Equatable, Sendable {
 
+    /// 取景器的朝向。决定水印能占多宽——横屏时一条长文案横跨整个画面会遮住主体。
+    public enum Orientation: Sendable, Equatable {
+        case portrait
+        case landscape
+    }
+
     /// 预览字号下限。低于这个值，中文在 Retina 屏上已经糊成一条线。
     public static let minimumReadableFontSize: CGFloat = 10
 
@@ -19,15 +25,24 @@ public struct WatermarkPreviewMetrics: Equatable, Sendable {
     public let horizontalInset: CGFloat
     public let position: WatermarkLayout.Position
     public let fieldOrder: [String]?
+    /// 由预览尺寸自动推导，不需要调用方传。
+    public let orientation: Orientation
+    /// 水印块的最大宽度：竖屏给 90%，横屏给 50%——横屏时画面横向更长，
+    /// 水印若按 90% 铺开，一条「检查项」长文案会从左边一直拉到右边。
+    public let maxLineWidth: CGFloat
 
     public init(layout: WatermarkLayout, previewSize: CGSize) {
         let width = max(previewSize.width, 0)
+        let isLandscape = previewSize.width > previewSize.height
+        orientation = isLandscape ? .landscape : .portrait
+
         guard width > 0 else {
             fontSize = Self.minimumReadableFontSize
             lineHeight = Self.minimumReadableFontSize * WatermarkLayout.defaultLineHeightRatio
             horizontalInset = 12
             position = layout.position
             fieldOrder = layout.fieldOrder
+            maxLineWidth = 0
             return
         }
 
@@ -39,5 +54,6 @@ public struct WatermarkPreviewMetrics: Equatable, Sendable {
         horizontalInset = layout.resolvedHorizontalInset(forWidth: width)
         position = layout.position
         fieldOrder = layout.fieldOrder
+        maxLineWidth = width * (isLandscape ? 0.5 : 0.9)
     }
 }
