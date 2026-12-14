@@ -137,7 +137,7 @@ erDiagram
 
 | # | 模块 | 内容 | 验收方式 |
 | --- | --- | --- | --- |
-| 1 | 相机 | 自定义 AVFoundation 采集、实时预览、快门、前后置切换、闪光灯、网格线、点击对焦、捏合变焦 | 真机（模拟器无摄像头，**不可**在本机验证） |
+| 1 | 相机 | 自定义 AVFoundation 采集、实时预览、快门、前后置切换、闪光灯、网格线、点击对焦、捏合变焦 | **真机验收**（iPhone 17 Pro 已就绪；模拟器不提供摄像头）；签名前置见第 6 节 |
 | 2 | 水印 | 模板驱动字段、拍摄后烧录合成、位置/字号/透明度可调 | `swift test` 比对渲染结果像素 |
 | 3 | 存储 | 沙盒目录、AES-GCM 文件加密、SwiftData 元数据 | `swift test` 写入并读回 |
 | 4 | 台账 | 列表、分组（栏目/工程/地点/日期）、关键词搜索、筛选、详情、备注、标签、删除、多选 | `swift test` 查询断言 + 模拟器 UI |
@@ -182,19 +182,30 @@ erDiagram
 ### Wave 5：App 层（相机与 UI）
 
 - Xcode 工程、`AVCaptureSession`、SwiftUI 界面、Face ID 锁
-- 验证：模拟器 UI + **相机部分必须真机**，模拟器只能验 UI 外壳
+- 验证：模拟器验 UI 外壳，**相机部分在真机验收**（真机已就绪，见第 6 节）
 
 ## 6. 验证边界（诚实声明）
 
-| 能力 | 本机可验证 | 依据 |
+真机实测（`xcrun devicectl list devices` / `xcrun xctrace list devices`）：
+
+| 设备 | 状态 |
+| --- | --- |
+| iPhone 17 Pro（`00008150-001E15A40133C01C`） | `available (paired)`，`bootState: booted`，可部署目标 |
+| iPhone 13（`00008110-000869283CA2401E`） | `unavailable`，当前未连接 |
+
+代码签名（`security find-identity -v -p codesigning`）：**0 valid identities found**；`~/Library/MobileDevice/Provisioning Profiles/` 为空。
+
+| 能力 | 可验证 | 依据 |
 | --- | --- | --- |
 | 纯逻辑（模型/加密/合成/PDF） | 是 | `swift test`，SPM target |
-| UI 布局与交互 | 是 | 模拟器 iPhone 17 / 18 Pro 可用 |
-| Face ID 流程 | 部分 | 模拟器 `LAContext` 可模拟成功/失败 |
-| 相机采集与预览 | **否** | iOS 模拟器不提供摄像头设备 |
-| 真机性能指标（冷启动 ≤1.5s、落盘 ≤800ms） | **否** | 需真机 Instruments |
+| UI 布局与交互 | 是 | 模拟器 iPhone 17 / 18 Pro / Air 可用 |
+| Face ID 流程 | 是 | 模拟器 `LAContext` 可模拟，真机可实测 |
+| 相机采集与预览 | **是，真机** | 模拟器不提供摄像头设备；真机 iPhone 17 Pro 已配对开机 |
+| 真机性能指标（冷启动 ≤1.5s、落盘 ≤800ms） | **是，但须 iPhone 13** | 性能基线为 iPhone 13（PRD 3.2），该机当前 `unavailable` |
 
-性能指标（PRD 6.1 / 3.2）在真机验证前一律视为未验证。
+**前置阻塞**：真机部署需要代码签名身份与描述文件，当前两者均缺失。需在 Xcode → Settings → Accounts 登录 Apple ID（免费个人账号即可获得 7 天开发签名），或在工程中启用自动签名管理。签名解决前，Wave 5 的相机验收无法开始。
+
+性能指标（PRD 6.1 / 3.2）以 iPhone 13 为准；在 iPhone 17 Pro 上测得的数据只能作为上限参考，不构成基线验收。
 
 ## 7. 待验证项
 
