@@ -141,7 +141,7 @@ public struct CapturePipeline {
             fields: input.watermarkFields,
             layout: scaledLayout
         )
-        guard let watermarkedData = try? thumbnails.jpegData(from: rendered, quality: 0.85) else {
+        guard let watermarkedData = try? thumbnails.fullSizeJPEGData(from: rendered) else {
             throw CapturePipelineError.encodeFailed
         }
 

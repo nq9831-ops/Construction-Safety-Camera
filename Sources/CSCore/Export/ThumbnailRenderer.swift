@@ -106,6 +106,36 @@ public struct ThumbnailRenderer: Sendable {
 
     // MARK: - 编码
 
+    /// 按原尺寸编码为 JPEG，**不做降采样**。
+    ///
+    /// 与 `jpegData(from:quality:)` 的区别是本方法的唯一职责边界：
+    /// 那个方法会先降采样成缩略图，只能用于网格/相簿的预览文件；
+    /// 水印成品必须是全分辨率——取证照片打印、放大看焊缝都得靠它。
+    ///
+    /// 这个区分是踩过坑才加上的：`CapturePipeline` 曾经直接调
+    /// `jpegData(from:)` 编码水印图，结果每张「水印成品」只有 512px、
+    /// 7–20 KB，详情页放大后糊成一片。存量的 54 条要靠批量重烧才能修复。
+    public func fullSizeJPEGData(from image: CGImage, quality: CGFloat = 0.85) throws -> Data {
+        let buffer = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(
+            buffer as CFMutableData,
+            UTType.jpeg.identifier as CFString,
+            1,
+            nil
+        ) else {
+            throw ThumbnailError.encodingFailed
+        }
+        CGImageDestinationAddImage(
+            destination,
+            image,
+            [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary
+        )
+        guard CGImageDestinationFinalize(destination) else {
+            throw ThumbnailError.encodingFailed
+        }
+        return buffer as Data
+    }
+
     /// 降采样并编码为 JPEG 字节，供调用方落盘或加密后落盘。
     public func jpegData(from image: CGImage, quality: CGFloat = 0.82) throws -> Data {
         guard let thumbnail = makeThumbnail(from: image) else {

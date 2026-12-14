@@ -72,7 +72,7 @@ public struct WatermarkRebaker {
         let scaledLayout = layout.scaledForImageWidth(CGFloat(image.width))
         let rendered = WatermarkRenderer.render(image: image, fields: fields, layout: scaledLayout)
 
-        guard let jpeg = try? thumbnails.jpegData(from: rendered, quality: 0.85) else {
+        guard let jpeg = try? thumbnails.fullSizeJPEGData(from: rendered) else {
             return false
         }
 

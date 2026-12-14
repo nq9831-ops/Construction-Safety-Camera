@@ -195,4 +195,39 @@ final class ThumbnailTests: XCTestCase {
         let thumbFiles = try FileManager.default.contentsOfDirectory(atPath: thumbsDirectory.path)
         XCTAssertEqual(thumbFiles, ["photo-2@64.jpg"])
     }
+
+    // MARK: - 全尺寸编码
+
+    /// 水印成品必须保持原分辨率。
+    ///
+    /// 真机事故（2026-12-15）：`CapturePipeline` 曾用 `jpegData(from:)` 编码水印图，
+    /// 那个方法会先降采样，于是每张「水印成品」只有 512px、7–20 KB，
+    /// 详情页放大后糊成一片。这里钉死「编码后尺寸不变」。
+    func testFullSizeEncodingKeepsOriginalDimensions() throws {
+        let source = try XCTUnwrap(makeImage(width: 1000, height: 750))
+        let renderer = ThumbnailRenderer()
+
+        let data = try renderer.fullSizeJPEGData(from: source, quality: 0.9)
+        let decoded = try XCTUnwrap(decodeImage(data))
+
+        XCTAssertEqual(decoded.width, 1000, "全尺寸编码不能缩到缩略图")
+        XCTAssertEqual(decoded.height, 750)
+    }
+
+    /// 同一张图，缩略图编码必须变小——两个方法的职责边界不能混。
+    func testThumbnailEncodingStillDownsamples() throws {
+        let source = try XCTUnwrap(makeImage(width: 1000, height: 750))
+        let renderer = ThumbnailRenderer(maxEdge: 128)
+
+        let data = try renderer.jpegData(from: source)
+        let decoded = try XCTUnwrap(decodeImage(data))
+
+        XCTAssertLessThanOrEqual(max(decoded.width, decoded.height), 128)
+    }
+
+    /// 从 JPEG 字节解出图像，用于断言实际尺寸。
+    private func decodeImage(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
 }
