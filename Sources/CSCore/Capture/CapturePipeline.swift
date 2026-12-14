@@ -133,10 +133,13 @@ public struct CapturePipeline {
         try store.write(try crypto.encrypt(input.originalData), to: originalRelPath)
 
         // 4. 水印合成（在原图副本上，原图不动）
+        // 按画幅放大字号：`.photo` 预设出 4032×3024，11pt 的字铺在上面只占 0.27%，
+        // 真机上就是一条糊线。渲染器刻意不做隐式缩放，所以在这里显式换算。
+        let scaledLayout = input.watermarkLayout.scaledForImageWidth(CGFloat(image.width))
         let rendered = WatermarkRenderer.render(
             image: image,
             fields: input.watermarkFields,
-            layout: input.watermarkLayout
+            layout: scaledLayout
         )
         guard let watermarkedData = try? thumbnails.jpegData(from: rendered, quality: 0.85) else {
             throw CapturePipelineError.encodeFailed

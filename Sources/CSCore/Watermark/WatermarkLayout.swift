@@ -86,4 +86,29 @@ public struct WatermarkLayout: Sendable, Equatable {
         if let horizontalInset, horizontalInset >= 0 { return horizontalInset }
         return min(max(width * 0.04, 12), 32)
     }
+
+    /// 参考画幅宽度（点）。1080 是 iPhone 逻辑宽度的量级，
+    /// 字号默认值正是在这个尺度下调出来的。
+    public static let referenceWidth: CGFloat = 1080
+
+    /// 按画幅放大字号、行高与左右内边距。
+    ///
+    /// 为什么必须有这一层：渲染器刻意不做隐式缩放（见其文档），而 `.photo`
+    /// 预设出的是 4032×3024 —— 11pt 的字铺在 4032px 宽的画面里只占 0.27%，
+    /// 真机上就是一条糊线。调用方拿到图之后先调这个方法，再交给渲染器。
+    ///
+    /// 只放大不缩小：低于参考宽时保持原字号，否则缩略图上会小到不可读。
+    public func scaledForImageWidth(_ width: CGFloat) -> WatermarkLayout {
+        guard width > 0 else { return self }
+        let factor = max(1, width / WatermarkLayout.referenceWidth)
+        guard factor > 1.0001 else { return self }
+
+        var scaled = self
+        scaled.fontSize = resolvedFontSize * factor
+        scaled.lineHeight = resolvedLineHeight() * factor
+        if let inset = horizontalInset {
+            scaled.horizontalInset = inset * factor
+        }
+        return scaled
+    }
 }
