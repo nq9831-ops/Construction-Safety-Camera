@@ -42,18 +42,30 @@ public struct WatermarkLayout: Sendable, Equatable {
     /// 行高，点。`nil` 表示按 `fontSize × 1.4` 计算。
     public var lineHeight: CGFloat?
 
+    /// 只画这些字段，并按数组顺序排版（按 `WatermarkField.label` 匹配）。
+    ///
+    /// - `nil`：沿用调用方传入的字段顺序（存量行为，不受影响）
+    /// - 空数组：一个字段都不画
+    /// - 含不存在的 label：忽略该项
+    ///
+    /// 这是 PRD 追加需求「天气、经纬度、施工地点、工程名称、拍摄时间、备注等信息
+    /// 自由选择」的最小落点：先把「选哪些、按什么顺序」变成数据，再谈布局树。
+    public var fieldOrder: [String]?
+
     public init(
         position: Position = .bottom,
         fontSize: CGFloat = WatermarkLayout.defaultFontSize,
         backdropOpacity: Double = WatermarkLayout.defaultBackdropOpacity,
         horizontalInset: CGFloat? = nil,
-        lineHeight: CGFloat? = nil
+        lineHeight: CGFloat? = nil,
+        fieldOrder: [String]? = nil
     ) {
         self.position = position
         self.fontSize = fontSize
         self.backdropOpacity = backdropOpacity
         self.horizontalInset = horizontalInset
         self.lineHeight = lineHeight
+        self.fieldOrder = fieldOrder
     }
 
     /// 生效字号。

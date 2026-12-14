@@ -31,8 +31,23 @@ public enum WatermarkRenderer {
         let lineHeight = layout.resolvedLineHeight()
         let inset = layout.resolvedHorizontalInset(forWidth: width)
 
+        // 0) 按布局指定的字段顺序筛选／排序。
+        //    `nil` 沿用传入顺序（存量行为）；空数组表示一个字段都不画。
+        let orderedFields: [WatermarkField]
+        if let fieldOrder = layout.fieldOrder {
+            let rank = Dictionary(
+                fieldOrder.enumerated().map { ($0.element, $0.offset) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            orderedFields = fields
+                .filter { rank[$0.label] != nil }
+                .sorted { (rank[$0.label] ?? 0) < (rank[$1.label] ?? 0) }
+        } else {
+            orderedFields = fields
+        }
+
         // 1) 有效行按可用高度截断，保证底衬不溢出画面。
-        let texts = fields.filter { !$0.isEmpty }.map(\.displayText)
+        let texts = orderedFields.filter { !$0.isEmpty }.map(\.displayText)
         let usableHeight = height - inset * 2
         guard lineHeight > 0, usableHeight >= lineHeight else { return image }
         let maxLines = max(0, Int(usableHeight / lineHeight))
