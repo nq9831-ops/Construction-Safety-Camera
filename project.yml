@@ -120,3 +120,35 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
+
+  # 真机 UI 自动化。用 accessibilityIdentifier 驱动，不靠人工点屏幕——
+  # 相机、闪光灯、录像这些在模拟器上根本测不了的能力，只能在真机上验。
+  AppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ConstructionSafetyCamera
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.UITests
+        DEVELOPMENT_TEAM: H4FTZZFAAH
+        CODE_SIGN_STYLE: Automatic
+        TEST_TARGET_NAME: ConstructionSafetyCamera
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+
+schemes:
+  ConstructionSafetyCamera:
+    build:
+      targets:
+        ConstructionSafetyCamera: all
+        AppUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - AppUITests
