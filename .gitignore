@@ -22,6 +22,9 @@ out/
 xcuserdata/
 *.xcuserstate
 
+# XcodeGen 生成物（源是 project.yml，改工程配置改 project.yml 后重新 xcodegen generate）
+*.xcodeproj
+
 # 环境变量与密钥
 .env
 .env.*
