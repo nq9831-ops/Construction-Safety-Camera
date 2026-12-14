@@ -224,3 +224,12 @@ erDiagram
 | 5.1 流程图把水印合成与入库都放在快门到落盘之间 | 快门只负责原始数据落盘与哈希；合成与入库异步，确认页异步加载 | 与 800ms 目标冲突 |
 | 6.1「连续拍摄间隔 ≤1s」 vs 5.1「每张进确认页」 | 连拍模式跳过确认页，备注事后批量补录 | 二者互斥 |
 | 4.4 照片与数据库放 `Documents/` | 设 `isExcludedFromBackup`，或迁 `Library/Application Support/` | 避免随 iCloud 备份上传 |
+
+## 9. 相关文档
+
+| 文档 | 内容 |
+| --- | --- |
+| `docs/README.md` | 文档索引、权威顺序、当前进度 |
+| `docs/ui-design.md` | UI 设计系统：原则、视觉 token、五个界面结构、验收判据、落地顺序 |
+
+界面实现前先读 `docs/ui-design.md`；视觉 token 落在 `Sources/CSCore/DesignSystem/Tokens.swift`，正文与实现不得散写数值。
