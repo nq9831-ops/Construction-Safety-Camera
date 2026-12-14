@@ -229,9 +229,9 @@ flowchart LR
 
 ## 8. 与其他文档的关系
 
-- 相机合成方式、字段来源：见 PRD 3.3
-- 照片存储与缩略图缓存层：见 `docs/development-baseline.md` §5 Wave 2
-- 字段的数据模型：见 `docs/development-baseline.md` §3
+- 需求原文（水印合成方式、字段来源）：见 [`prd.md`](prd.md) §3.3
+- 数据模型与字段语义：见 [`architecture.md`](architecture.md) §4
+- 照片存储与缩略图缓存层的计划：见 [`roadmap.md`](roadmap.md) §2 Wave 2
 
 ## 9. 竞品实测
 
