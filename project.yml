@@ -22,10 +22,13 @@ targets:
     platform: iOS
     sources:
       - path: App
+      - path: Shared
     dependencies:
       - package: CSCore
         product: CSCore
       - target: SecureCapture
+        embed: true
+      - target: CaptureControl
         embed: true
     settings:
       base:
@@ -61,6 +64,7 @@ targets:
       - path: App/Camera/CameraSession.swift
       - path: App/Camera/CameraPreview.swift
       - path: App/Camera/CameraLaunchCoordinator.swift
+      - path: Shared
     dependencies:
       - package: CSCore
         product: CSCore
@@ -78,6 +82,35 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.SecureCapture
+        DEVELOPMENT_TEAM: H4FTZZFAAH
+        CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.0"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+
+  # 控制中心 / 锁屏 / 操作按钮的可挂载控件。
+  #
+  # 部署目标 18.0：`ControlWidget` 与 `CameraCaptureIntent` 均自 iOS 18.0 起提供
+  # （已读 SDK swiftinterface 核实，依据见 `Shared/CaptureIntent.swift` 注释）。
+  # 主 App 保持 17.0：iOS 17 设备装得上，只是看不到这个控件。
+  CaptureControl:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: ControlWidget
+      - path: Shared
+    info:
+      path: ControlWidget/Info.plist
+      properties:
+        CFBundleDisplayName: 安全取证
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.CaptureControl
         DEVELOPMENT_TEAM: H4FTZZFAAH
         CODE_SIGN_STYLE: Automatic
         CURRENT_PROJECT_VERSION: "1"
