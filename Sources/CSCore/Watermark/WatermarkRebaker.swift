@@ -67,6 +67,14 @@ public struct WatermarkRebaker {
         // 3. 覆写水印副本（同一路径，台账里的引用不必变）
         try store.write(try crypto.encrypt(jpeg), to: photo.watermarkedPath)
 
+        // 4. 缩略图是**独立文件**，而图库网格显示的正是它。不重写这一步会出现
+        //    「重烧成功了，但图库里看到的还是旧图」——用户会直接判定功能坏了。
+        if let thumbPath = photo.thumbPath, !thumbPath.isEmpty,
+           let thumb = thumbnails.makeThumbnail(from: rendered),
+           let thumbJPEG = try? thumbnails.jpegData(from: thumb) {
+            try? thumbnails.writeJPEG(thumb, forPhotoId: photo.id, rootURL: store.root)
+        }
+
         // 4. 留痕：写明重烧时的上下文，避免日后无法解释像素为何与初版不同
         let log = AuditLog(
             action: .edit,
