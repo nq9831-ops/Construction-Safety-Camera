@@ -1,0 +1,29 @@
+# macOS
+.DS_Store
+
+# 天枢运行时本地状态（会话数据库、本地技能），不入库
+.rivet/
+
+# 依赖
+node_modules/
+.pnpm-store/
+
+# 构建产物
+dist/
+build/
+out/
+*.local
+
+# 环境变量与密钥
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+
+# 日志与临时文件
+*.log
+*.tmp
