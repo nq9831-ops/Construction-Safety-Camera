@@ -70,10 +70,9 @@ targets:
         CFBundleDisplayName: 安全取证
         EXAppExtensionAttributes:
           EXExtensionPointIdentifier: com.apple.securecapture
-        # 安装器要求 appex 的 Info.plist 必须有 NSExtension 字典，否则报
-        # MIInstallerErrorDomain error 39（实测）。而 Xcode 官方模板只给了
-        # EXAppExtensionAttributes。两者并存：EX* 供 ExtensionKit 运行时，
-        # NSExtension 供安装器识别。
+        # XcodeGen 2.49.1 不支持 extensionKitExtension target type（实测三种
+        # 写法均被拒），只能以传统 app-extension 打包，因此安装器要求这个字典。
+        # 代价是系统可能按传统扩展注册，导致「锁屏相机访问」里看不到本 App。
         NSExtension:
           NSExtensionPointIdentifier: com.apple.securecapture
     settings:
