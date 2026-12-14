@@ -3,7 +3,7 @@
 > 本文回答「系统长什么样、为什么这样分层、数据怎么组织」。
 > 需求原文见 [`prd.md`](prd.md)；执行计划与验收见 [`roadmap.md`](roadmap.md)；界面方案见 [`ui-design.md`](ui-design.md)。
 >
-> 状态：数据模型已实现（10 实体），其余为设计定稿。最后核对代码：`Sources/CSCore/Models/`。
+> 状态：数据模型 11 实体、加密文件层、水印引擎、导出层、拍摄流水线均已实现并进测试；App 层进行中。最后核对代码：`Sources/CSCore/`、`App/`。
 
 ## 1. 不可妥协的三条约束
 
@@ -19,17 +19,19 @@
 
 ```mermaid
 flowchart TB
-    subgraph App["App 层（Wave 5，未建）"]
+    subgraph App["App 层（Wave 5，进行中）"]
         UI["SwiftUI 界面"]
         CAM["AVFoundation 相机"]
+        EXT["锁屏快拍扩展<br/>Camera Capture Extension"]
     end
 
     subgraph Core["CSCore 逻辑层（SPM，可本机验证）"]
-        MODELS["Models<br/>10 个 SwiftData 实体"]
-        CRYPTO["Crypto<br/>AES-GCM 文件加密（待建）"]
-        WATERMARK["Watermark<br/>合成引擎（待建）"]
-        EXPORT["Export<br/>PDF / 图片（待建）"]
-        DESIGN["DesignSystem<br/>Tokens（待建）"]
+        MODELS["Models<br/>11 个 SwiftData 实体"]
+        CRYPTO["Crypto<br/>AES-GCM 文件加密"]
+        WATERMARK["Watermark<br/>CoreText 合成引擎"]
+        EXPORT["Export<br/>PDF / 地图深链 / 缩略图"]
+        CAPTURE["Capture<br/>拍摄流水线与删除链路"]
+        DESIGN["DesignSystem<br/>视觉 token"]
     end
 
     subgraph Store["存储"]
@@ -44,7 +46,7 @@ flowchart TB
     CRYPTO --> KC
 ```
 
-**为什么把逻辑层拆成独立 SPM 包**：`CSCore` 不依赖 UIKit / SwiftUI / AVFoundation，因此能在 macOS 上直接 `swift test`，不必每次走模拟器。当前 7 个测试全部这样跑，反馈周期从「分钟级」降到「秒级」。相机是真机专属能力，被隔离在 App 层——这让 90% 的代码在没有签名、没有真机的情况下依然可验证。
+**为什么把逻辑层拆成独立 SPM 包**：`CSCore` 不依赖 UIKit / SwiftUI / AVFoundation，因此能在 macOS 上直接 `swift test`，不必每次走模拟器。当前 98 个测试全部这样跑，反馈周期从「分钟级」降到「秒级」。相机是真机专属能力，被隔离在 App 层——这让绝大部分代码在没有真机的情况下依然可验证。
 
 依赖方向铁律：**App → Core，绝不反向**。`CSCore` 内不得出现 `import UIKit`。
 
@@ -190,8 +192,9 @@ PRD §4.3 的 `InspectionRecord` 是一个扁平结构，实现层做了三处�
 
 ## 6. 尚未确定的架构问题
 
-| 问题 | 状态 | 何时解决 |
+| 问题 | 状态 | 后续动作 |
 | --- | --- | --- |
-| SwiftData 能否直接配置 `NSFileProtectionComplete` | 无公开 API 证据，可能需落到 Core Data 的 `NSPersistentStoreFileProtectionKey` 或自管 store | Wave 2 |
-| 加密照片与 1000 条滚动的性能冲突 | 初版规划了缩略图独立缓存层（`Library/Caches/thumbs/`），未实现也未实测 | Wave 2 |
-| 离线地名库的体积与许可 | 影响包体积 3~10 MB，数据源许可待查 | 基础功能之后 |
+| SwiftData 能否直接配置 `NSFileProtectionComplete` | **仍未解决**：全库 `grep FileProtection` 无命中，数据库文件保护等级未设 | 落到 Core Data 的 `NSPersistentStoreFileProtectionKey` 或自管 store |
+| 加密照片与 1000 条滚动的性能冲突 | 缩略图独立缓存层（`Caches/thumbs/`）**已实现**（`ThumbnailRenderer`），但 1000 条滚动未实测 | 待真实数据量验收 |
+| 加密照片是否排除 iCloud 备份 | **仍未做**：`grep isExcludedFromBackup` 无命中 | 按 PRD §4.4 补设 |
+| 离线地名库的体积与许可 | 未开始 | 基础功能之后 |

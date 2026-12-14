@@ -22,16 +22,19 @@ PRD 与实现冲突时，以 `roadmap.md` §3 的「已知的 PRD 表述修正�
 
 ## 当前状态
 
+> 2026-12-14 按代码核对。细节见 `roadmap.md` §1；数量与完成度以代码为准。
+
 | 项 | 状态 |
 | --- | --- |
 | 需求 | 已落盘（`prd.md`，含追加的分类归档 / 水印 / 照片导航三节） |
-| 数据模型 | 10 实体已实现：Project / Site / Category / Template / WatermarkRule / Capture / Photo / FileAsset / Tag / AuditLog |
-| 加密文件层 | 未开始 |
-| 水印合成 | 未开始 |
-| PDF 导出 | 未开始 |
-| UI 与相机 | 未开始；`Tokens.swift` 不存在，无一行 SwiftUI |
-| 可运行测试 | 7 个（数据模型语义 3 + 关系级联 4），`swift test` 全绿 |
-| 真机 | iPhone 17 Pro 已配对开机；**代码签名缺失，装不上 App** |
+| 数据模型 | 11 实体：Project / Site / Category / Template / WatermarkRule / Capture / Photo / FileAsset / Tag / AuditLog / UserProfile |
+| 加密文件层 | 完成（AES-GCM + Keychain + 原子写入） |
+| 水印合成 | 完成（CoreText，位置／字号／透明度可调） |
+| PDF 导出与地图深链 | 完成 |
+| 拍摄流水线 | 完成（含删除链路 `CaptureDeleter`） |
+| UI 与相机 | 进行中：取景／快门／九栏目／检查项／定位／硬件键／锁屏扩展／台账／详情／设置／PDF 导出已落地；Face ID、拍后确认页、相机完整控制、台账搜索与多选、归档移动未做 |
+| 可运行测试 | 14 个测试文件、98 个用例，`swift test` 全绿 |
+| 真机 | iPhone 17 Pro 已安装并实拍通过；签名 1 valid identity（免费团队，7 天有效期） |
 | 推送 | 全部提交已推送至 `origin/main` |
 
 ## 仓库结构
@@ -39,12 +42,12 @@ PRD 与实现冲突时，以 `roadmap.md` §3 的「已知的 PRD 表述修正�
 ```
 Construction-Safety-Camera Public/
 ├── Package.swift              # SPM：CSCore 逻辑层（可在 macOS 上 swift test）
-├── Sources/CSCore/
-│   ├── Models/                # SwiftData 实体，10 个
-│   └── DesignSystem/          # 视觉 token 与组件（待建）
-├── Tests/CSCoreTests/         # 7 个测试，无 UIKit 依赖
+├── Sources/CSCore/            # 模型、加密、水印、导出、拍摄流水线、视觉 token
+├── App/                       # SwiftUI + AVFoundation（iOS 专属）
+├── Extension/                 # 锁屏快拍扩展（Camera Capture Extension）
+├── Tests/CSCoreTests/         # 14 个测试文件，无 UIKit 依赖
 ├── docs/                      # 本目录
-└── App/                       # Xcode App 工程（待建，Wave 5）
+└── project.yml                # XcodeGen 工程描述（.xcodeproj 不入库）
 ```
 
 逻辑层与界面层分离的用意：`CSCore` 不依赖 UIKit / SwiftUI / AVFoundation，可在 macOS 上用 `swift test` 验证，不必每次走模拟器。依赖方向铁律是 **App → Core，绝不反向**。

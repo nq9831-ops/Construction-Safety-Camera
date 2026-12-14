@@ -2,7 +2,7 @@
 
 > 本文回答「做什么、按什么顺序、怎么验收」。需求见 [`prd.md`](prd.md)，技术方案见 [`architecture.md`](architecture.md)。
 >
-> 最后更新：Wave 1 完成后。
+> 最后更新：2026-12-14（Wave 5 主体落地后）。**状态以代码为准**：本文与代码不符时，改本文而不是改代码。
 
 ## 1. 基础功能清单
 
@@ -10,14 +10,14 @@
 
 | # | 模块 | 内容 | 验收方式 | 状态 |
 | --- | --- | --- | --- | --- |
-| 1 | 相机 | 自定义 AVFoundation 采集、实时预览、快门、前后置切换、闪光灯、网格线、点击对焦、捏合变焦 | **真机验收**（iPhone 17 Pro 已就绪；模拟器不提供摄像头） | 未开始 |
-| 2 | 水印 | 模板驱动字段、拍摄后烧录合成、位置/字号/透明度可调 | `swift test` 比对渲染结果像素 | 未开始 |
-| 3 | 存储 | 沙盒目录、AES-GCM 文件加密、SwiftData 元数据 | `swift test` 写入并读回 | 未开始 |
-| 4 | 台账 | 列表、分组（栏目/工程/地点/日期）、关键词搜索、筛选、详情、备注、标签、删除、多选 | `swift test` 查询断言 + 模拟器 UI | 未开始 |
-| 5 | 归档 | 工程/地点实体、照片移动、审计留痕 | `swift test` 语义断言 | 数据层完成，服务层未开始 |
-| 6 | 导出 | 单张图导出、PDF 报告（封面/时间线/页脚） | `swift test` 产出文件并断言页数 | 未开始 |
-| 7 | 安全 | Face ID 启动锁 | 模拟器可验（`LAContext`） | 未开始 |
-| 8 | 导航 | 照片经纬度一键跳转地图 | 模拟器可验（`maps://` scheme） | 未开始 |
+| 1 | 相机 | 自定义 AVFoundation 采集、实时预览、快门、前后置切换、闪光灯、网格线、点击对焦、捏合变焦 | **真机验收**（iPhone 17 Pro 已装并实拍通过；模拟器不提供摄像头） | **部分完成**：采集／预览／快门／硬件拍照键／九栏目选择／检查项必填已落地并真机实拍；前后置切换、闪光灯、网格线、点击对焦、捏合变焦、拍后确认页未做 |
+| 2 | 水印 | 模板驱动字段、拍摄后烧录合成、位置/字号/透明度可调 | `swift test` 比对渲染结果像素 | **核心完成**：CoreText 烧录、位置／字号／透明度可调；字段为固定 7 项（时间/工程/地点/位置/栏目/检查项/拍摄人），追加需求的「字段自由选择」未做 |
+| 3 | 存储 | 沙盒目录、AES-GCM 文件加密、SwiftData 元数据 | `swift test` 写入并读回 | **完成** |
+| 4 | 台账 | 列表、分组（栏目/工程/地点/日期）、关键词搜索、筛选、详情、备注、标签、删除、多选 | `swift test` 查询断言 + 模拟器 UI | **部分完成**：列表、日期／栏目分组、栏目筛选、详情、删除（含三份文件清理）已做；关键词搜索、多选批量操作、备注与标签编辑未做 |
+| 5 | 归档 | 工程/地点实体、照片移动、审计留痕 | `swift test` 语义断言 | **部分完成**：工程／地点实体与设置界面已做；照片跨工程移动与审计留痕写入未做 |
+| 6 | 导出 | 单张图导出、PDF 报告（封面/时间线/页脚） | `swift test` 产出文件并断言页数 | **部分完成**：PDF 报告已接入 App（封面／时间线／页脚，`swift test` 覆盖）；单张图片导出到文件或分享面板未做 |
+| 7 | 安全 | Face ID 启动锁 | 模拟器可验（`LAContext`） | **未开始**：只有 `UserProfile.faceIdEnabled` 字段，全库无 `LAContext` 代码 |
+| 8 | 导航 | 照片经纬度一键跳转地图 | 模拟器可验（`maps://` scheme） | **完成**：详情页经 `MapLink` 生成深链跳系统地图 |
 
 **明确不在本阶段**：iCloud 同步、离线地名库、天气自动获取、哈希校验页、组织架构与工单。
 
@@ -37,29 +37,28 @@
 - `Tests/CSCoreTests/`：7 个语义测试
 - 验证：`swift test` → 7 passed / 0 failures；多对多测试做过变异对照（清空标签 → 2 failures → 恢复 → 7 passed）
 
-### Wave 2：加密文件层与缩略图缓存
+### Wave 2：加密文件层与缩略图缓存 ✅ 已完成
 
-- AES-GCM 加解密、Keychain 密钥、`Documents/Photos/{original,watermarked}`、`Library/Caches/thumbs/`
-- 验证：`swift test` 往返 + 密文与明文不同 + 缩略图可系统回收
-- 状态：未开始
+- `Crypto/`：AES-GCM（`FileCrypto`）、原子写入（`FileStore`）、密钥抽象与 Keychain 实现（`KeyStore` / `KeychainKeyStore`）
+- `Export/ThumbnailRenderer`：`Caches/thumbs/` 缩略图缓存
+- 验证：`swift test` 往返 + 密文与明文不同 + 缩略图尺寸与路径断言（`CryptoTests` / `FileStoreTests` / `KeychainConformanceTests` / `ThumbnailTests`）
 
-### Wave 3：水印合成引擎
+### Wave 3：水印合成引擎 ✅ 已完成
 
-- `UIGraphicsImageRenderer` / Core Graphics 绘制、模板字段渲染、位置与透明度
-- 验证：`swift test` 渲染后比对关键区域像素，字体缺失等降级路径也覆盖
-- 状态：未开始
+- `Watermark/`：`WatermarkField` / `WatermarkLayout` / `WatermarkRenderer`（CoreText 绘制，位置与透明度可调）
+- 验证：`swift test` 渲染后比对关键区域像素，长文本与空字段降级路径覆盖（`WatermarkTests` / `WatermarkFieldTests`）
 
-### Wave 4：PDF 导出与导航
+### Wave 4：PDF 导出与导航 ✅ 已完成
 
-- 封面 / 时间线 / 页脚、按 `Photo.role` 排版、`maps://` 深链生成
-- 验证：`swift test` 生成 PDF 并断言页数与文本
-- 状态：未开始
+- `Export/`：`PDFReportBuilder`（封面 / 时间线 / 页脚）、`MapLink`（`maps://` 深链）、`ExportFormat`
+- 验证：`swift test` 生成 PDF 并断言页数与文本（`PDFReportTests` / `ExportTests` / `MapLinkTests`）
 
-### Wave 5：App 层（相机与 UI）
+### Wave 5：App 层（相机与 UI）🚧 进行中
 
-- Xcode 工程、`AVCaptureSession`、SwiftUI 界面、Face ID 锁
-- 验证：模拟器验 UI 外壳，**相机部分在真机验收**
-- 状态：未开始；**前置阻塞：代码签名缺失**
+- 已完成：XcodeGen 工程（`project.yml`）、`AVFoundation` 取景与快门、九栏目选择条、检查项必填、定位接入水印、硬件拍照键、锁屏快拍扩展（Camera Capture Extension）、台账列表、详情页（双图切换／地图导航／删除）、设置（拍摄人／工程／地点）、PDF 导出面板、照片删除（级联清理三份文件）
+- 未完成：Face ID 启动锁、拍后确认页、相机前后置切换/闪光灯/网格线/点击对焦/捏合变焦、台账关键词搜索与多选、备注与标签编辑、照片跨工程移动与审计留痕
+- 验证：真机 iPhone 17 Pro 已安装并实拍通过（`ea8f8d7`）；模拟器验 UI 外壳
+- 代码签名：**已不再是阻塞**（1 valid identity，见 §4）
 
 ## 3. 已知的 PRD 表述修正
 
@@ -83,7 +82,9 @@ PRD 原文（[`prd.md`](prd.md)）保持原貌不改，冲突处以本表为准�
 | iPhone 17 Pro（`00008150-001E15A40133C01C`） | `available (paired)`，`bootState: booted` |
 | iPhone 13（`00008110-000869283CA2401E`） | `unavailable`，当前未连接 |
 
-代码签名（`security find-identity -v -p codesigning`）：**0 valid identities found**；`~/Library/MobileDevice` 目录不存在（从未配置过开发者账号）。
+代码签名（`security find-identity -v -p codesigning`，2026-12-14 实测）：**1 valid identities found** —— `Apple Development: kpgltu99@protonmail.com (T4478WRBWT)`，team `H4FTZZFAAH`（免费个人团队）。
+
+此前 `find-identity -v` 报 0 的根因**不是缺证书**：证书早已进钥匙串，但信任链评估失败（`find-identity -p basic` 显示 `CSSMERR_TP_NOT_TRUSTED`）——系统钥匙串里只有 2013–2023 已过期的 WWDR **G1** 中间证书，而新证书签发者是 **G3**。从 Xcode 内置的 `AppleWWDRCA-2030.cer`（`/Applications/Xcode.app/Contents/SharedFrameworks/DVTFoundation.framework/Versions/A/Resources/`，subject `OU=G3`）导入 login 钥匙串后恢复为 valid。
 
 | 能力 | 可验证 | 依据 |
 | --- | --- | --- |
@@ -93,16 +94,17 @@ PRD 原文（[`prd.md`](prd.md)）保持原貌不改，冲突处以本表为准�
 | 相机采集与预览 | **是，真机** | 模拟器不提供摄像头设备 |
 | 真机性能指标（冷启动 ≤1.5s、落盘 ≤800ms） | **是，但须 iPhone 13** | 性能基线为 iPhone 13（PRD §3.2），该机当前 `unavailable` |
 
-**前置阻塞**：真机部署需要代码签名身份与描述文件，当前两者均缺失。需在 Xcode → Settings → Accounts 登录 Apple ID（免费个人账号可获得开发签名），或在工程中启用自动签名管理。签名解决前，Wave 5 的相机验收无法开始。
+**签名已不再是阻塞**：真机安装与实拍已在 iPhone 17 Pro 上完成（`ea8f8d7`）。免费个人团队的签名有效期仅 7 天，过期需重装；同一 Apple ID 最多同时装 3 个自签 App——真实的低频摩擦，验收时要记得复位条件。
 
 性能指标以 iPhone 13 为准；在 iPhone 17 Pro 上测得的数据只能作为上限参考，不构成基线验收。
 
 ## 5. 待验证项
 
-| 项 | 风险 | 何时解决 |
+| 项 | 风险 | 现状（2026-12-14 核对） |
 | --- | --- | --- |
-| SwiftData 能否直接配置 `NSFileProtectionComplete` | 无公开 API，可能需落到 Core Data 的 key 或自管 store | Wave 2 |
-| `CLGeocoder` 离线行为 | 未实测，按「离线失败」设计降级路径 | Wave 4 |
-| 离线地名库的体积与数据许可 | 影响包体积 3~10 MB，数据源许可待查 | 基础功能之后 |
+| SwiftData 能否直接配置 `NSFileProtectionComplete` | 无公开 API，可能需落到 Core Data 的 key 或自管 store | **仍未解决**：全库 `grep FileProtection` 无命中，数据库文件保护等级未设置 |
+| 加密照片是否排除 iCloud 备份 | PRD §4.4 要求，否则加密照片随备份上云 | **仍未做**：`grep isExcludedFromBackup` 无命中 |
+| `CLGeocoder` 离线行为 | 未实测，按「离线失败」设计降级路径 | 已接入 async 逆地理编码（`LocationProvider`）；取不到地址时降级为经纬度文案或「定位不可用」（`CameraScreen.locationText`），**离线本身未实测** |
+| 离线地名库的体积与数据许可 | 影响包体积 3~10 MB，数据源许可待查 | 未开始 |
 | 「纯本地、全离线」的产品定位是否成立 | 竞品已有工程水印与团队同步，本产品差异仅剩纯本地 | 需真实安全员验证，见 `ui-design.md` §9.5 |
-| 九栏目具体命名 | 当前为提案（日常巡检/隐患/整改前/整改后/班前教育/特种设备/临边防护/消防动火/文明施工），未经需求方确认 | 开工 Wave 5 前 |
+| 九栏目具体命名 | 已按提案实现：`BuiltInCategory` 9 个 case + `CategoryPicker.displayName`（日常巡检／隐患记录／整改前／整改后／班前教育／特种设备／临边洞口／消防动火／文明施工） | **已落地但未经需求方确认**：改名要同步已入库的 `categoryId`，历史记录会失配 |
