@@ -1,0 +1,100 @@
+import Foundation
+import SwiftData
+import CoreGraphics
+
+/// 对存量照片重新合成水印。
+///
+/// 为什么可行：原图始终完整保留（`Photos/original/*.enc`），而
+/// `WatermarkRenderer.render` 是纯函数——只要有原图、字段与布局，就能重新渲染。
+///
+/// 为什么必须谨慎：这是**唯一会改写已存在像素**的操作。它不改任何快照字段，
+/// 但水印图会换一版，且新版用的是**当前**的拍摄人名与时间格式，可能与初版不同。
+/// 所以每次重烧都写一条 `AuditLog(field: "watermarkRebaked")`——
+/// 没有这条记录，「水印即事实」就破了。
+@MainActor
+public struct WatermarkRebaker {
+
+    private let store: FileStore
+    private let crypto: FileCrypto
+    private let thumbnails: ThumbnailRenderer
+
+    public init(store: FileStore, crypto: FileCrypto, thumbnails: ThumbnailRenderer) {
+        self.store = store
+        self.crypto = crypto
+        self.thumbnails = thumbnails
+    }
+
+    /// 重烧一条记录的水印图。
+    ///
+    /// - Returns: 是否真的重烧了。视频、缺原图、解码失败都返回 `false`
+    ///   且不留审计——批量任务里个别失败不该中断其余记录。
+    @discardableResult
+    public func rebake(
+        _ capture: Capture,
+        inspectorName: String,
+        layout: WatermarkLayout,
+        categoryName: (String) -> String = { $0 },
+        in context: ModelContext
+    ) throws -> Bool {
+        guard let photo = capture.photos.first,
+              photo.role != .video,
+              !photo.originalPath.isEmpty,
+              !photo.watermarkedPath.isEmpty
+        else { return false }
+
+        // 1. 原图 → 明文位图。原图本身只在内存里读，不回写。
+        guard let cipher = try? store.read(relPath: photo.originalPath),
+              let plain = try? crypto.decrypt(cipher),
+              let image = ImageDecoder.decode(plain)
+        else { return false }
+
+        // 2. 还原字段并重新合成
+        let fields = CaptureFieldBuilder.fields(
+            for: capture,
+            inspectorName: inspectorName,
+            fieldOrder: layout.fieldOrder,
+            categoryName: categoryName
+        )
+        let rendered = WatermarkRenderer.render(image: image, fields: fields, layout: layout)
+
+        guard let jpeg = try? thumbnails.jpegData(from: rendered, quality: 0.85) else {
+            return false
+        }
+
+        // 3. 覆写水印副本（同一路径，台账里的引用不必变）
+        try store.write(try crypto.encrypt(jpeg), to: photo.watermarkedPath)
+
+        // 4. 留痕：写明重烧时的上下文，避免日后无法解释像素为何与初版不同
+        let log = AuditLog(
+            action: .edit,
+            field: "watermarkRebaked",
+            fromValue: nil,
+            toValue: "重烧于 \(Date.now.formatted(date: .numeric, time: .standard))（拍摄人：\(inspectorName)）"
+        )
+        context.insert(log)
+        log.capture = capture
+
+        return true
+    }
+
+    /// 批量重烧。逐条独立，个别失败不影响其余。
+    @discardableResult
+    public func rebake(
+        _ captures: [Capture],
+        inspectorName: String,
+        layout: WatermarkLayout,
+        categoryName: (String) -> String = { $0 },
+        in context: ModelContext
+    ) -> Int {
+        captures.reduce(0) { count, capture in
+            let done = (try? rebake(
+                capture,
+                inspectorName: inspectorName,
+                layout: layout,
+                categoryName: categoryName,
+                in: context
+            )) ?? false
+            return count + (done ? 1 : 0)
+        }
+    }
+}
