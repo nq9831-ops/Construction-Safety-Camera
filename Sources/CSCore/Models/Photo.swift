@@ -7,6 +7,8 @@ public enum PhotoRole: String, CaseIterable, Sendable {
     case detail
     case before
     case after
+    /// 视频。没有水印图（视频不做像素级烧录），`durationSeconds` 记录时长。
+    case video
 }
 
 /// 单张照片。一条 `Capture` 可以有 0..n 张。
@@ -21,6 +23,12 @@ public final class Photo {
     public var watermarkedPath: String
     public var originalHash: String?
     public var thumbPath: String?
+
+    /// 视频时长（秒）。照片为 `nil`。
+    ///
+    /// 放在 `Photo` 而不是 `Capture`：时长是媒体自身的属性，一条记录将来若同时
+    /// 含照片与视频，把时长挂在记录上就说不清是谁的。
+    public var durationSeconds: Double?
 
     @Relationship(deleteRule: .cascade, inverse: \FileAsset.photo)
     public var fileAssets: [FileAsset] = []
@@ -38,7 +46,8 @@ public final class Photo {
         originalPath: String,
         watermarkedPath: String,
         originalHash: String? = nil,
-        thumbPath: String? = nil
+        thumbPath: String? = nil,
+        durationSeconds: Double? = nil
     ) {
         self.id = id
         self.roleRaw = role.rawValue
@@ -46,5 +55,6 @@ public final class Photo {
         self.watermarkedPath = watermarkedPath
         self.originalHash = originalHash
         self.thumbPath = thumbPath
+        self.durationSeconds = durationSeconds
     }
 }
