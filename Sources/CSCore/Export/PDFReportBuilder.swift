@@ -256,17 +256,20 @@ public struct PDFReportBuilder {
         context.draw(image, in: target)
     }
 
-    /// 报告时间戳需固定的 `yyyy-MM-dd HH:mm` 且不受系统 locale 影响，
-    /// `Date.FormatStyle` 难以精确表达该形状，故保留 `DateFormatter`；
-    /// 但改为静态缓存——原写法每次调用都新建一个。
-    private static let timestampFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter
-    }()
+    /// 报告时间戳固定为 `yyyy-MM-dd HH:mm`，不受系统 locale 影响。
+    ///
+    /// 用 `Date.VerbatimFormatStyle` 而非 `Date.FormatStyle`：后者字段间的分隔符
+    /// 由 locale 决定（en_US_POSIX 下是 `12/14/2025, 09:20`），表达不了这个形状；
+    /// Verbatim 逐字段拼装，输出与 `DateFormatter` 的 `yyyy-MM-dd HH:mm` 逐字节相同
+    /// （已用探针在同一 Date 上对拍验证）。
+    /// `timeZone` 取 `autoupdatingCurrent`，跟随系统时区变化。
+    private static let timestampStyle = Date.VerbatimFormatStyle(
+        format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
+        timeZone: .autoupdatingCurrent,
+        calendar: Calendar(identifier: .gregorian)
+    )
 
     private func formatted(_ date: Date) -> String {
-        Self.timestampFormatter.string(from: date)
+        date.formatted(Self.timestampStyle)
     }
 }
