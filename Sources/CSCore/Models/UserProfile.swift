@@ -19,15 +19,23 @@ public final class UserProfile {
     /// 拍摄时默认选中的工程。为 nil 表示未设置，拍摄前必须选定。
     public var defaultProjectId: String?
 
+    /// 水印字段的选择与顺序（按 `WatermarkFieldCatalog.labels` 里的 label）。
+    ///
+    /// `nil` = 全部字段按默认顺序（老用户的存量行为不变）；空数组 = 一个都不画。
+    /// 存成数组而不是 Set：顺序就是版面顺序，丢了这个信息就再也排不回去。
+    public var watermarkFieldKeys: [String]?
+
     public init(
         id: String = UserProfile.singletonId,
         inspectorName: String = "",
         faceIdEnabled: Bool = false,
-        defaultProjectId: String? = nil
+        defaultProjectId: String? = nil,
+        watermarkFieldKeys: [String]? = nil
     ) {
         self.id = id
         self.inspectorName = inspectorName
         self.faceIdEnabled = faceIdEnabled
         self.defaultProjectId = defaultProjectId
+        self.watermarkFieldKeys = watermarkFieldKeys
     }
 }
