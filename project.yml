@@ -28,7 +28,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera
-        DEVELOPMENT_TEAM: T4478WRBWT
+        DEVELOPMENT_TEAM: H4FTZZFAAH
         CODE_SIGN_STYLE: Automatic
         CURRENT_PROJECT_VERSION: "1"
         MARKETING_VERSION: "0.1.0"
