@@ -30,6 +30,8 @@ public struct WatermarkPreviewMetrics: Equatable, Sendable {
     /// 水印块的最大宽度：竖屏给 90%，横屏给 50%——横屏时画面横向更长，
     /// 水印若按 90% 铺开，一条「检查项」长文案会从左边一直拉到右边。
     public let maxLineWidth: CGFloat
+    /// 底衬不透明度，跟随用户的样式设置。
+    public let backdropOpacity: Double
 
     public init(layout: WatermarkLayout, previewSize: CGSize) {
         let width = max(previewSize.width, 0)
@@ -43,6 +45,7 @@ public struct WatermarkPreviewMetrics: Equatable, Sendable {
             position = layout.position
             fieldOrder = layout.fieldOrder
             maxLineWidth = 0
+            backdropOpacity = layout.resolvedBackdropOpacity
             return
         }
 
@@ -55,5 +58,6 @@ public struct WatermarkPreviewMetrics: Equatable, Sendable {
         position = layout.position
         fieldOrder = layout.fieldOrder
         maxLineWidth = width * (isLandscape ? 0.5 : 0.9)
+        backdropOpacity = layout.resolvedBackdropOpacity
     }
 }
