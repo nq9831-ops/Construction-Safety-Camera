@@ -11,12 +11,24 @@ public struct ReportEntry {
     public var note: String?
     /// 已渲染好的图片（通常是水印图）。为 nil 时该页只排文字。
     public var image: CGImage?
+    /// 媒体类型标注，例如「视频 · 00:12」。`nil` 表示普通照片、不额外标注。
+    ///
+    /// 用字符串而不是枚举：报告是给人看的，这里只需要一行说明；
+    /// 引入媒体枚举会把 PDF 层和设备媒体概念绑死。
+    public var mediaLabel: String?
 
-    public init(title: String, capturedAt: Date, note: String? = nil, image: CGImage? = nil) {
+    public init(
+        title: String,
+        capturedAt: Date,
+        note: String? = nil,
+        image: CGImage? = nil,
+        mediaLabel: String? = nil
+    ) {
         self.title = title
         self.capturedAt = capturedAt
         self.note = note
         self.image = image
+        self.mediaLabel = mediaLabel
     }
 }
 
@@ -157,6 +169,19 @@ public struct PDFReportBuilder {
             in: context
         )
         top -= 26
+
+        // 媒体标注（视频有时长）。放在时间下方独占一行：
+        // 报告读者需要一眼看出这一条是视频、多久，而不是从有没有图上猜。
+        if let mediaLabel = entry.mediaLabel, !mediaLabel.isEmpty {
+            drawText(
+                mediaLabel,
+                in: CGRect(x: Self.margin, y: top - 16, width: contentWidth, height: 16),
+                fontSize: 11,
+                bold: true,
+                in: context
+            )
+            top -= 22
+        }
 
         if let note = entry.note, !note.isEmpty {
             drawText(

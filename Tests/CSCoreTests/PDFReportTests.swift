@@ -196,6 +196,27 @@ final class PDFReportTests: XCTestCase {
 
     // MARK: - 等比置图
 
+    /// 视频条目：没有水印图，但有媒体标注。
+    ///
+    /// 这条守着「静默丢条目」这个缺陷：视频的 `watermarkedPath` 是空的，
+    /// 若报告按「有图才成页」处理，一次含视频的导出会凭空少一条记录。
+    func testVideoEntryWithoutImageStillProducesPage() throws {
+        let data = PDFReportBuilder().build(
+            cover: .init(projectName: "工地A", dateRange: "2026-12-14", photographer: "张三", photoCount: 1),
+            entries: [
+                ReportEntry(
+                    title: "吊篮未验收（隐患记录）",
+                    capturedAt: Date(),
+                    note: nil,
+                    image: nil,
+                    mediaLabel: "视频 · 00:12"
+                )
+            ]
+        )
+        let doc = try document(data)
+        XCTAssertEqual(doc.numberOfPages, 2, "封面 + 一条无图视频记录，页数不能少")
+    }
+
     func testWideImageIsPlacedWithoutDistortion() throws {
         let image = try makeImage(width: 300, height: 100)
         let data = build([
