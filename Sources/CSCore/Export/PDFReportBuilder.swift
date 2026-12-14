@@ -256,10 +256,17 @@ public struct PDFReportBuilder {
         context.draw(image, in: target)
     }
 
-    private func formatted(_ date: Date) -> String {
+    /// 报告时间戳需固定的 `yyyy-MM-dd HH:mm` 且不受系统 locale 影响，
+    /// `Date.FormatStyle` 难以精确表达该形状，故保留 `DateFormatter`；
+    /// 但改为静态缓存——原写法每次调用都新建一个。
+    private static let timestampFormatter: DateFormatter = {
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter.string(from: date)
+        return formatter
+    }()
+
+    private func formatted(_ date: Date) -> String {
+        Self.timestampFormatter.string(from: date)
     }
 }

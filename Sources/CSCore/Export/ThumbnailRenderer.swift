@@ -159,6 +159,17 @@ public struct ThumbnailRenderer: Sendable {
         try Self.assetRelPath(forPhotoId: photoId, maxEdge: maxEdge)
     }
 
+    /// 把 `assetRelPath` 的落库形态还原成**相对缓存根目录**的路径。
+    ///
+    /// 存在的理由：落库路径带 `Caches/` 前缀（为了让 `FileAsset.relPath` 形态统一），
+    /// 而文件实际写在 `Caches/` 之下。调用方若自己 `dropFirst("Caches/")`，
+    /// 就把前缀知识泄漏到了界面层——前缀一旦改动，UI 会静默读不到图。
+    /// 由本类型提供正反两个方向，才是这条约定的正确归属。
+    public static func storagePath(fromAssetRelPath relPath: String) -> String {
+        let prefix = assetRoot + "/"
+        return relPath.hasPrefix(prefix) ? String(relPath.dropFirst(prefix.count)) : relPath
+    }
+
     /// 挡住能拼出越界路径的标识：`/`、`\`、`..`、NUL 一出现就当错误，不做静默改写——
     /// 静默改写会让「写进去的文件」与「写进数据库的路径」对不上，比直接报错难查得多。
     private static func fileNameComponent(for photoId: String) throws -> String {
