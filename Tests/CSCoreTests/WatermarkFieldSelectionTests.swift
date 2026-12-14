@@ -69,6 +69,28 @@ final class WatermarkFieldSelectionTests: XCTestCase {
         XCTAssertFalse(pixelsEqual(all, subset), "少画两行，像素必须不同")
     }
 
+    /// 强断言：选了子集，输出必须**等于**「只传这个子集」的渲染结果。
+    ///
+    /// 只断言「与全量不同」是不够的——一个只排序、不过滤的错误实现同样会让像素变化
+    /// （顺序被打乱），旧断言照样通过。这条等价性断言才真正把「筛选」钉死。
+    func testSubsetSelectionEqualsRenderingOnlyThoseFields() {
+        let image = makeImage()
+        let selected = WatermarkRenderer.render(
+            image: image,
+            fields: fields(),
+            layout: WatermarkLayout(fieldOrder: ["时间", "工程"])
+        )
+        let onlyThose = WatermarkRenderer.render(
+            image: image,
+            fields: [
+                WatermarkField(label: "时间", value: "2026-12-14 09:24"),
+                WatermarkField(label: "工程", value: "工地A"),
+            ],
+            layout: WatermarkLayout()
+        )
+        XCTAssertTrue(pixelsEqual(selected, onlyThose), "筛选后的渲染应等价于只传入这些字段")
+    }
+
     /// 一个都不选 = 不画水印，输出与原图像素一致。
     func testEmptySelectionLeavesImageUntouched() {
         let image = makeImage()
