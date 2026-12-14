@@ -31,23 +31,9 @@ public enum WatermarkRenderer {
         let lineHeight = layout.resolvedLineHeight()
         let inset = layout.resolvedHorizontalInset(forWidth: width)
 
-        // 0) 按布局指定的字段顺序筛选／排序。
-        //    `nil` 沿用传入顺序（存量行为）；空数组表示一个字段都不画。
-        let orderedFields: [WatermarkField]
-        if let fieldOrder = layout.fieldOrder {
-            let rank = Dictionary(
-                fieldOrder.enumerated().map { ($0.element, $0.offset) },
-                uniquingKeysWith: { first, _ in first }
-            )
-            orderedFields = fields
-                .filter { rank[$0.label] != nil }
-                .sorted { (rank[$0.label] ?? 0) < (rank[$1.label] ?? 0) }
-        } else {
-            orderedFields = fields
-        }
-
-        // 1) 有效行按可用高度截断，保证底衬不溢出画面。
-        let texts = orderedFields.filter { !$0.isEmpty }.map(\.displayText)
+        // 1) 选行、排序、追加自定义文案，全部交给版式层（单一实现）。
+        //    然后按可用高度截断，保证底衬不溢出画面。
+        let texts = layout.resolvedLineTexts(for: fields)
         let usableHeight = height - inset * 2
         guard lineHeight > 0, usableHeight >= lineHeight else { return image }
         let maxLines = max(0, Int(usableHeight / lineHeight))
@@ -77,7 +63,7 @@ public enum WatermarkRenderer {
         let backdropY = layout.position == .top ? (height - inset - blockHeight) : inset
         let backdrop = CGRect(x: inset, y: backdropY, width: backdropWidth, height: blockHeight)
 
-        let opacity = min(max(layout.backdropOpacity, 0), 1)
+        let opacity = layout.resolvedBackdropOpacity
         if opacity > 0 {
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: CGFloat(opacity)))
             let radius = min(WatermarkLayout.cornerRadius, blockHeight / 2)
@@ -90,12 +76,11 @@ public enum WatermarkRenderer {
             context.fillPath()
         }
 
-        // 4) 白字逐行绘制。CGContext 原点在左下，top 位置已在 backdropY 里换算过。
+        // 4) 文字逐行绘制。CGContext 原点在左下，top 位置已在 backdropY 里换算过。
         let font = makeFont(size: fontSize)
         let attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String):
-                CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1),
+            NSAttributedString.Key(kCTForegroundColorAttributeName as String): layout.resolvedTextColor,
         ]
         let textInset = min(8, inset)
         let availableTextWidth = max(1, backdropWidth - textInset * 2)

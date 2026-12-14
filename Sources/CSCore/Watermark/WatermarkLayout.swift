@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// 水印的排版参数。默认值对齐 ui-design §9.4：字号 caption 11pt、行高 1.4、
 /// 底衬纯黑 60%（`watermarkBG`，§2.1）、圆角 6。
@@ -8,7 +9,7 @@ import CoreGraphics
 public struct WatermarkLayout: Sendable, Equatable {
 
     /// 水印贴在画面的哪一侧。
-    public enum Position: String, Sendable, Equatable, CaseIterable {
+    public enum Position: String, Sendable, Equatable, CaseIterable, Codable {
         /// 画面顶部（贴取景器上沿）
         case top
         /// 画面底部（贴取景器下沿，MVP 默认）
@@ -20,6 +21,18 @@ public struct WatermarkLayout: Sendable, Equatable {
 
     /// 默认底衬不透明度：`watermarkBG` 纯黑 60%（ui-design §2.1）。
     public static let defaultBackdropOpacity: Double = 0.6
+
+    /// 默认字号倍数：1.0 表示不缩放（存量行为）。
+    public static let defaultFontScale: CGFloat = 1.0
+
+    /// 字号倍数的允许区间。UI 的滑块也按这个区间，超出的存值一律夹回。
+    ///
+    /// 0.5 以下是糊线，2.0 以上一行只剩几个字——两头都没有取证价值，
+    /// 所以「夹取」不是防御性冗余，是产品边界。
+    public static let fontScaleRange: ClosedRange<CGFloat> = 0.5 ... 2.0
+
+    /// 默认文字颜色：纯白（与原渲染器硬编码的白字一致）。
+    public static let defaultTextColorHex: String = "#FFFFFF"
 
     /// 行高倍数：ui-design §9.4 定 1.4。
     public static let defaultLineHeightRatio: CGFloat = 1.4
@@ -35,6 +48,19 @@ public struct WatermarkLayout: Sendable, Equatable {
 
     /// 底衬不透明度，0…1，默认 0.6。
     public var backdropOpacity: Double
+
+    /// 字号倍数，相对 `defaultFontSize`。默认 1.0，生效时夹在 `fontScaleRange`。
+    ///
+    /// 为什么不直接让用户改 `fontSize`：`fontSize` 是渲染器的绝对点值，还会被
+    /// `scaledForImageWidth` 按画幅放大；用户看得懂的是「大一点／小一点」，
+    /// 倍数才是不随画幅漂移的那个量。
+    public var fontScale: CGFloat
+
+    /// 文字颜色，`#RRGGBB`（`#` 可省）。非法值退回 `defaultTextColorHex`。
+    public var textColorHex: String
+
+    /// 用户自定义文案行，按顺序追加在字段之后。空行/纯空白行渲染时丢弃。
+    public var extraLines: [String]
 
     /// 左右内边距，点。`nil` 表示按画面宽度自适应（宽度的 4%，夹在 12…32 之间）。
     public var horizontalInset: CGFloat?
@@ -58,7 +84,10 @@ public struct WatermarkLayout: Sendable, Equatable {
         backdropOpacity: Double = WatermarkLayout.defaultBackdropOpacity,
         horizontalInset: CGFloat? = nil,
         lineHeight: CGFloat? = nil,
-        fieldOrder: [String]? = nil
+        fieldOrder: [String]? = nil,
+        fontScale: CGFloat = WatermarkLayout.defaultFontScale,
+        textColorHex: String = WatermarkLayout.defaultTextColorHex,
+        extraLines: [String] = []
     ) {
         self.position = position
         self.fontSize = fontSize
@@ -66,11 +95,105 @@ public struct WatermarkLayout: Sendable, Equatable {
         self.horizontalInset = horizontalInset
         self.lineHeight = lineHeight
         self.fieldOrder = fieldOrder
+        self.fontScale = fontScale
+        self.textColorHex = textColorHex
+        self.extraLines = extraLines
     }
 
-    /// 生效字号。
-    public var resolvedFontSize: CGFloat {
+    /// 未乘倍数的字号：显式值优先，<= 0 时按默认字号兜底。
+    ///
+    /// 单独留出来是因为 `scaledForImageWidth` 要按画幅放大**基准字号**，
+    /// 而倍数由 `resolvedFontScale` 在后面统一乘一次——两处都乘就是平方。
+    private var baseFontSize: CGFloat {
         fontSize > 0 ? fontSize : WatermarkLayout.defaultFontSize
+    }
+
+    /// 生效的字号倍数：非有限值退回 1.0，其余夹在 `fontScaleRange`。
+    public var resolvedFontScale: CGFloat {
+        guard fontScale.isFinite else { return WatermarkLayout.defaultFontScale }
+        return min(
+            max(fontScale, WatermarkLayout.fontScaleRange.lowerBound),
+            WatermarkLayout.fontScaleRange.upperBound
+        )
+    }
+
+    /// 生效字号 = 基准字号 × 生效倍数。
+    public var resolvedFontSize: CGFloat {
+        baseFontSize * resolvedFontScale
+    }
+
+    /// 生效底衬不透明度：非有限值退回默认（NaN 传给 CGColor 会让整块底衬消失），
+    /// 有限值夹在 0…1。
+    public var resolvedBackdropOpacity: Double {
+        guard backdropOpacity.isFinite else { return WatermarkLayout.defaultBackdropOpacity }
+        return min(max(backdropOpacity, 0), 1)
+    }
+
+    /// 生效的文字颜色（规范化为 `#RRGGBB` 大写）；非法值退回默认白。
+    public var resolvedTextColorHex: String {
+        WatermarkLayout.normalizedHexColor(textColorHex)
+            ?? WatermarkLayout.defaultTextColorHex
+    }
+
+    /// 生效的文字颜色，交给 Core Text 用。
+    public var resolvedTextColor: CGColor {
+        WatermarkLayout.cgColor(fromHex: resolvedTextColorHex) ?? WatermarkLayout.defaultTextColor
+    }
+
+    /// 生效的自定义文案行：按换行拆开、逐行去首尾空白、丢弃空行。
+    public var resolvedExtraLines: [String] {
+        extraLines
+            .flatMap { $0.components(separatedBy: .newlines) }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+    }
+
+    /// 最终烧录到画面上的文本行：字段（按 `fieldOrder` 筛选排序）+ 自定义文案。
+    ///
+    /// 渲染器只看这一个函数，测试也只看这一个函数——字段顺序、空值过滤、
+    /// 自定义行追加三件事只有一处实现，不会出现「预览对、出图不对」。
+    public func resolvedLineTexts(for fields: [WatermarkField]) -> [String] {
+        let ordered: [WatermarkField]
+        if let fieldOrder {
+            let rank = Dictionary(
+                fieldOrder.enumerated().map { ($0.element, $0.offset) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            ordered = fields
+                .filter { rank[$0.label] != nil }
+                .sorted { (rank[$0.label] ?? 0) < (rank[$1.label] ?? 0) }
+        } else {
+            ordered = fields
+        }
+        return ordered.filter { !$0.isEmpty }.map(\.displayText) + resolvedExtraLines
+    }
+
+    /// 默认文字颜色（纯白）。
+    public static let defaultTextColor: CGColor = CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1)
+
+    /// 规范化 `#RRGGBB`：去 `#`、校验 6 位十六进制、转大写；不合法返回 `nil`。
+    ///
+    /// 只认 6 位 RGB：8 位（含 alpha）与 3 位简写都不收，少一种写法就少一种
+    /// 「用户填了却悄悄变样」的可能。
+    public static func normalizedHexColor(_ raw: String) -> String? {
+        var body = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if body.hasPrefix("#") { body.removeFirst() }
+        let digits = Set("0123456789abcdefABCDEF")
+        guard body.count == 6, body.allSatisfy({ digits.contains($0) }) else { return nil }
+        return "#" + body.uppercased()
+    }
+
+    /// `#RRGGBB` → `CGColor`（sRGB）。入参必须已经过 `normalizedHexColor`。
+    public static func cgColor(fromHex hex: String) -> CGColor? {
+        guard let normalized = normalizedHexColor(hex) else { return nil }
+        let body = normalized.dropFirst()
+        guard let value = UInt32(body, radix: 16) else { return nil }
+        return CGColor(
+            srgbRed: CGFloat((value >> 16) & 0xFF) / 255,
+            green: CGFloat((value >> 8) & 0xFF) / 255,
+            blue: CGFloat(value & 0xFF) / 255,
+            alpha: 1
+        )
     }
 
     /// 生效行高：显式值优先，否则按字号 × 1.4。
@@ -104,7 +227,8 @@ public struct WatermarkLayout: Sendable, Equatable {
         guard factor > 1.0001 else { return self }
 
         var scaled = self
-        scaled.fontSize = resolvedFontSize * factor
+        // 放大基准字号，倍数仍留在 `fontScale` 里由 `resolvedFontSize` 乘一次。
+        scaled.fontSize = baseFontSize * factor
         scaled.lineHeight = resolvedLineHeight() * factor
         if let inset = horizontalInset {
             scaled.horizontalInset = inset * factor

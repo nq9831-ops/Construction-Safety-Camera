@@ -25,17 +25,28 @@ public final class UserProfile {
     /// 存成数组而不是 Set：顺序就是版面顺序，丢了这个信息就再也排不回去。
     public var watermarkFieldKeys: [String]?
 
+    /// 水印样式的 JSON 快照（字号倍数、文字颜色、底衬透明度、位置、自定义文案）。
+    ///
+    /// 存 JSON 而不是逐项加列：一次加四项配置，逐列会让 `UserProfile` 的列数
+    /// 随需求线性膨胀，且每次加列都要过一遍 SwiftData 迁移；一段 JSON 以后
+    /// 加字段不用动 schema。代价是坏数据要靠 `WatermarkStyle.decoded(from:)` 兜底。
+    ///
+    /// `nil` = 从未调过样式，全部默认（存量用户行为不变）。
+    public var watermarkStyleJSON: String?
+
     public init(
         id: String = UserProfile.singletonId,
         inspectorName: String = "",
         faceIdEnabled: Bool = false,
         defaultProjectId: String? = nil,
-        watermarkFieldKeys: [String]? = nil
+        watermarkFieldKeys: [String]? = nil,
+        watermarkStyleJSON: String? = nil
     ) {
         self.id = id
         self.inspectorName = inspectorName
         self.faceIdEnabled = faceIdEnabled
         self.defaultProjectId = defaultProjectId
         self.watermarkFieldKeys = watermarkFieldKeys
+        self.watermarkStyleJSON = watermarkStyleJSON
     }
 }

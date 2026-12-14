@@ -43,6 +43,7 @@ targets:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: 用于录制巡检视频时的现场声音。
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: 用于在照片水印中记录拍摄地点。
         INFOPLIST_KEY_NSFaceIDUsageDescription: 用于启动时验证身份，保护本地取证数据。
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: 用于把巡检照片存入系统相册，便于转交与归档。
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         # 允许横屏。不开这一项，`WatermarkPreviewMetrics` 里那套横竖屏判断永远不会被触发
         # ——手机转了，App 不转，代码写了也等于没写。
