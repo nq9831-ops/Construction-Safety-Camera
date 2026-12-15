@@ -47,7 +47,7 @@
 
 ### ④ 所见即所得（强约束）
 - 预览与成图必须**同一公式同源**：`WatermarkPreviewMetrics(layout:previewSize:)`（CSCore 已有）→ 字号 = 24×(预览宽/1080)、行高 1.4×、maxLineWidth = 宽−2×inset(4%，夹 12..32)；行数截断 = `maxVisibleLines(canvasHeight:)` 与渲染器 `Int(usable/lineHeight)` 同式。
-- **真机踩坑（必须照做，否则排版错乱）**：
+- **真机踩坑（现象经真机截图复现；240/132/272 等数值为修复方向值，修复后未经真机终验——以「不重叠」为准可微调）**：
   1. 竖屏预览放 `bottomTrailing` 且 **`.padding(.bottom, 240)`** 让开快门区+栏目条；横屏放 `topLeading` + `.padding(.top, 132)`，行数按 `canvasHeight = H − 272` 截。
   2. **SwiftUI 修饰顺序：`.padding(.top,N)` 必须写在 `.frame(maxWidth:.infinity,maxHeight:.infinity,alignment:)` 之前**——顺序反了内容被推出可见区（水印直接消失，真机踩过）。
   3. 预览行用 `allLines.prefix(...)`——`WatermarkLayout.resolvedLineTexts(for:)` 是唯一行来源，不自己筛。
