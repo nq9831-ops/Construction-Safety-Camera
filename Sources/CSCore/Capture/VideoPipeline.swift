@@ -22,6 +22,8 @@ public struct VideoInput: Sendable {
     public var lng: Double
     public var addressCache: String?
     public var note: String?
+    /// 是否直接归档进台账。`false` = 放进「待归档」。
+    public var isArchived: Bool
 
     public init(
         videoData: Data,
@@ -37,7 +39,8 @@ public struct VideoInput: Sendable {
         lat: Double,
         lng: Double,
         addressCache: String? = nil,
-        note: String? = nil
+        note: String? = nil,
+        isArchived: Bool = true
     ) {
         self.videoData = videoData
         self.thumbnailJPEG = thumbnailJPEG
@@ -53,6 +56,7 @@ public struct VideoInput: Sendable {
         self.lng = lng
         self.addressCache = addressCache
         self.note = note
+        self.isArchived = isArchived
     }
 }
 
@@ -125,7 +129,8 @@ public struct VideoPipeline {
             lat: input.lat,
             lng: input.lng,
             addressCache: input.addressCache,
-            note: input.note
+            note: input.note,
+            isArchived: input.isArchived
         )
         let photo = Photo(
             id: photoId,

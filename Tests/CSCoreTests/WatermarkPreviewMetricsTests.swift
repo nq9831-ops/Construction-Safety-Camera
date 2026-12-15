@@ -122,28 +122,4 @@ final class WatermarkPreviewMetricsTests: XCTestCase {
         )
         XCTAssertEqual(portrait.fontSize, landscape.fontSize, accuracy: 0.01)
     }
-
-    // MARK: - 预览行截断
-
-    /// 真机实测：七行满不透明度压在取景器上，占掉近三分之一高度。
-    /// 预览只保留前两行（时间 + 检查项），其余收成一行计数提示。
-    func testPreviewKeepsOnlyFirstTwoLines() {
-        let lines = ["时间 2026-12-15", "工程 A", "地点 B", "栏目 C", "检查项 D"]
-        let preview = WatermarkPreviewMetrics.previewLines(from: lines)
-        XCTAssertEqual(preview.count, 3, "两行内容 + 一行省略提示")
-        XCTAssertEqual(preview[0], "时间 2026-12-15")
-        XCTAssertEqual(preview[1], "工程 A")
-        XCTAssertTrue(preview[2].contains("3"), "省略行要说还剩几项")
-    }
-
-    /// 不超过两行时原样返回，不加省略提示。
-    func testShortListIsNotTruncated() {
-        let lines = ["时间 X", "检查项 Y"]
-        XCTAssertEqual(WatermarkPreviewMetrics.previewLines(from: lines), lines)
-    }
-
-    /// 空列表不能产出一行孤零零的省略提示。
-    func testEmptyListStaysEmpty() {
-        XCTAssertTrue(WatermarkPreviewMetrics.previewLines(from: []).isEmpty)
-    }
 }

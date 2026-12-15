@@ -60,21 +60,4 @@ public struct WatermarkPreviewMetrics: Equatable, Sendable {
         maxLineWidth = width * (isLandscape ? 0.5 : 0.9)
         backdropOpacity = layout.resolvedBackdropOpacity
     }
-
-    /// 预览最多显示几行正文。
-    ///
-    /// 真机实测：七行满不透明度压在取景器左下，占掉近三分之一高度，把正在拍的画面挡住。
-    /// 预览的职责是「确认字段落在哪」，不是复刻成品——两行足够（时间 + 检查项），
-    /// 其余收成一行计数。
-    public static let previewLineLimit = 2
-
-    /// 把完整行列表压成预览用的短列表。
-    ///
-    /// 超过 `previewLineLimit` 时追加一行「… 其余 N 项」：
-    /// 用户知道还有内容，但不会被七行字埋掉。
-    public static func previewLines(from lines: [String]) -> [String] {
-        guard lines.count > previewLineLimit else { return lines }
-        let hidden = lines.count - previewLineLimit
-        return Array(lines.prefix(previewLineLimit)) + ["… 其余 \(hidden) 项"]
-    }
 }
