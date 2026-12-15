@@ -9,7 +9,9 @@ import CoreGraphics
 /// 烧进图里的字节变化，否则只是数据结构上的一行赋值，用户看不到任何区别。
 final class WatermarkFieldSelectionTests: XCTestCase {
 
-    private let canvasSize = CGSize(width: 160, height: 120)
+    /// 字号标尺 24 下 160×120 只装得下 2 行（maxLines=可用高/行高），
+    /// 全量 4 行会被截成与子集相同的前 2 行——画布必须容得下全部字段。
+    private let canvasSize = CGSize(width: 600, height: 480)
 
     private func makeImage() -> CGImage {
         let context = CGContext(

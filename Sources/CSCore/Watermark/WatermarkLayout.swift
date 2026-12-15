@@ -16,8 +16,14 @@ public struct WatermarkLayout: Sendable, Equatable {
         case bottom
     }
 
-    /// 默认字号：caption 11pt（ui-design §2.2）。
-    public static let defaultFontSize: CGFloat = 11
+    /// 默认字号：24pt @1080 参考宽 ≈ 画宽 2.2%。
+    ///
+    /// 为什么不是 ui-design §2.2 的 caption 11：那是 UI 文字阶梯。水印是烧进
+    /// 画面的成图内容，参照系是工程相机的成品量级（样例图行字号 ≈ 画宽 2.2%）。
+    /// 11pt@1080 → 4032 宽成图 41pt、390 屏等比预览仅 4pt——物理上不可读，
+    /// 预览只能靠「可读下限」硬抬字号，看到的不再是成图的等比版。
+    /// 24pt：成图 ≈ 90pt（2.2%）、屏上等比 ≈ 8.7pt 可读——预览才能走纯等比同源。
+    public static let defaultFontSize: CGFloat = 24
 
     /// 默认底衬不透明度：`watermarkBG` 纯黑 60%（ui-design §2.1）。
     public static let defaultBackdropOpacity: Double = 0.6
