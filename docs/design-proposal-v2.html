@@ -224,6 +224,71 @@ h1{font-size:22px;margin-bottom:6px}
 .set .row .sw.off::after{right:auto;left:2px}
 .set .row .v{margin-left:auto;color:var(--text2);font-size:14px;display:flex;align-items:center;gap:4px}
 .set .row .v::after{content:"›";color:rgba(120,120,128,.9);font-size:17px}
+
+/* ============ 科技风增强层（点缀式，不动排版与 iOS 骨架） ============ */
+/* 页面背景：顶部双色光斑 */
+body{background:
+  radial-gradient(1000px 400px at 15% -8%, rgba(255,107,0,.10), transparent 60%),
+  radial-gradient(900px 420px at 85% -6%, rgba(10,132,255,.10), transparent 60%),
+  #000}
+h1{background:linear-gradient(90deg,#FFB25C,#FF6B00 55%,#0A84FF);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+/* 取景器四角角标 */
+.vf{position:absolute;inset:150px 16px 260px;z-index:18;pointer-events:none}
+.vf.land{inset:92px 22px 22px 22px}
+.vf span{position:absolute;width:26px;height:26px;border:2px solid rgba(255,255,255,.65);
+  filter:drop-shadow(0 0 4px rgba(255,255,255,.35))}
+.vf .tl{left:0;top:0;border-right:none;border-bottom:none;border-top-left-radius:9px}
+.vf .tr{right:0;top:0;border-left:none;border-bottom:none;border-top-right-radius:9px}
+.vf .bl{left:0;bottom:0;border-right:none;border-top:none;border-bottom-left-radius:9px}
+.vf .br{right:0;bottom:0;border-left:none;border-top:none;border-bottom-right-radius:9px}
+/* 快门：外发光 + 呼吸环 */
+.shutterC{position:relative;box-shadow:0 0 22px rgba(255,107,0,.55), inset 0 0 10px rgba(255,255,255,.4)}
+.shutterC::before{content:"";position:absolute;inset:-9px;border-radius:50%;
+  border:1.5px solid rgba(255,107,0,.5);animation:ringPulse 2.4s ease-out infinite}
+@keyframes ringPulse{0%{transform:scale(.92);opacity:.7}70%{transform:scale(1.16);opacity:0}100%{opacity:0}}
+@keyframes dotPulse{0%,100%{opacity:1}50%{opacity:.3}}
+/* 录制红点脉冲 */
+.recbar .dot{animation:dotPulse 1.2s ease-in-out infinite}
+/* 「施工中」状态大字：橙金渐变 */
+.wm .status{background:linear-gradient(90deg,#FFD60A 0%,#FF9F0A 45%,#FF6B00 100%);
+  -webkit-background-clip:text;background-clip:text;color:transparent;
+  filter:drop-shadow(0 1px 3px rgba(0,0,0,.85));text-shadow:none}
+/* 倒计时数字：发光 */
+.countbig{text-shadow:0 0 36px rgba(255,107,0,.75), 0 4px 24px rgba(0,0,0,.6);color:#FFE9D6}
+/* 栏目选中：渐变 */
+.catC i.on{background:linear-gradient(135deg,#FF8A28,#FF5A00)}
+/* 统计卡：渐变描边 + 数字渐变亮色 */
+.stat .s{background:linear-gradient(#15171b,#15171b) padding-box,
+  linear-gradient(135deg,rgba(255,255,255,.22),rgba(255,255,255,.04)) border-box;
+  border:1px solid transparent}
+.stat .s b{background:linear-gradient(180deg,#fff,#b9c6d8);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+/* 设置图标：玻璃高光叠加（在彩底之上） */
+.set .row .ic{background-image:linear-gradient(180deg,rgba(255,255,255,.28),rgba(255,255,255,0) 45%,rgba(0,0,0,.18));
+  box-shadow:0 0 0 .5px rgba(255,255,255,.14), inset 0 0 0 .5px rgba(255,255,255,.1)}
+/* 卡片细高光 */
+.card,.gest,.flow .step{box-shadow:inset 0 .5px 0 rgba(255,255,255,.09)}
+/* 大标题渐变字 */
+.navlarge .t{background:linear-gradient(180deg,#fff 55%,#9fb0c4);
+  -webkit-background-clip:text;background-clip:text;color:transparent}
+
+/* ===== 重叠修复层 ===== */
+/* 横屏 topC 的 .f 卡不在 .fieldRow 里——补全同一套样式 */
+.topC>.f{flex:1;height:48px;border-radius:12px;background:var(--mat);
+  backdrop-filter:blur(20px) saturate(180%);border:1px solid rgba(255,255,255,.08);
+  display:flex;flex-direction:column;justify-content:center;padding:0 12px;position:relative}
+.topC>.f em{font-style:normal;font-size:10px;color:var(--text2)}
+.topC>.f b{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;padding-right:14px}
+.topC>.f b.hl{color:var(--yellow)}
+.topC>.f .chev{position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  color:var(--text2);font-size:12px}
+/* c3 标注移到左侧中部：不再压右侧快门列（原 right:10px;top:44%） */
+.c3{left:24px;right:auto;top:38%}
+.c3::before{border-bottom-color:#fffde8;top:-12px;left:auto;right:auto}
+/* 竖屏取景器角标从信息卡之下开始（原 top:150 压卡） */
+.vf{inset:186px 16px 260px}
 </style>
 </head>
 <body>
@@ -243,6 +308,7 @@ h1{font-size:22px;margin-bottom:6px}
     <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
     <div class="cam"><div class="crowd"></div><div class="worker"></div></div>
     <div class="focusring"></div>
+    <div class="vf"><span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span></div>
     <div class="topC">
       <div class="fieldRow">
         <div class="f"><em>检查项</em><b>基坑支护变形观测</b><span class="chev">›</span></div>
@@ -310,6 +376,7 @@ h1{font-size:22px;margin-bottom:6px}
   <div class="phone land">
     <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
     <div class="cam"><div class="crowd" style="background:repeating-linear-gradient(45deg,transparent 0 80px,#ffb35c33 80px 84px)"></div><div class="worker" style="left:30%;bottom:24%"></div></div>
+    <div class="vf land"><span class="tl"></span><span class="tr"></span><span class="bl"></span><span class="br"></span></div>
     <div class="topC" style="padding:44px 20px 10px;display:flex;gap:8px">
       <div class="f" style="flex:0 0 200px"><em>检查项</em><b>基坑支护变形观测</b><span class="chev">›</span></div>
       <div class="f" style="flex:0 0 96px"><em>栏目</em><b class="hl">日常巡检</b><span class="chev">▾</span></div>
