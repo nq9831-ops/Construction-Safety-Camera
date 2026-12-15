@@ -30,6 +30,8 @@ public struct CaptureInput: Sendable {
     /// 水印字段，按绘制顺序。
     public var watermarkFields: [WatermarkField]
     public var watermarkLayout: WatermarkLayout
+    /// 是否直接归档进台账。`false` = 先放进「待归档」，回头统一确认。
+    public var isArchived: Bool
 
     public init(
         originalData: Data,
@@ -47,7 +49,8 @@ public struct CaptureInput: Sendable {
         note: String? = nil,
         photoRole: PhotoRole = .cover,
         watermarkFields: [WatermarkField],
-        watermarkLayout: WatermarkLayout = WatermarkLayout()
+        watermarkLayout: WatermarkLayout = WatermarkLayout(),
+        isArchived: Bool = true
     ) {
         self.originalData = originalData
         self.categoryId = categoryId
@@ -65,6 +68,7 @@ public struct CaptureInput: Sendable {
         self.photoRole = photoRole
         self.watermarkFields = watermarkFields
         self.watermarkLayout = watermarkLayout
+        self.isArchived = isArchived
     }
 }
 
@@ -170,7 +174,8 @@ public struct CapturePipeline {
             lat: input.lat,
             lng: input.lng,
             addressCache: input.addressCache,
-            note: input.note
+            note: input.note,
+            isArchived: input.isArchived
         )
         let photo = Photo(
             id: photoId,

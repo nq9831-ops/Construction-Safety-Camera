@@ -9,6 +9,8 @@ public enum AuditAction: String, CaseIterable, Sendable {
     case edit
     /// 删除
     case delete
+    /// 归档状态变更（待归档 ↔ 已归档）
+    case archive
 }
 
 /// 归档变更留痕。

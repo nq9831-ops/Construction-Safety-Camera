@@ -42,6 +42,12 @@ public final class Capture {
     /// `CaptureDeleter`。
     public var deletedAt: Date?
 
+    /// 是否已归档进台账。
+    ///
+    /// `false` = **待归档**：现场先拍下来、回头再统一确认的那批。
+    /// 默认 `true`——加这个字段时存量记录必须视为已归档，不能把历史数据变成待归档。
+    public var isArchived: Bool = true
+
     @Relationship(deleteRule: .cascade, inverse: \Photo.capture)
     public var photos: [Photo] = []
 
@@ -64,7 +70,8 @@ public final class Capture {
         lng: Double,
         addressCache: String? = nil,
         note: String? = nil,
-        deletedAt: Date? = nil
+        deletedAt: Date? = nil,
+        isArchived: Bool = true
     ) {
         self.id = id
         self.projectId = projectId
@@ -80,5 +87,6 @@ public final class Capture {
         self.addressCache = addressCache
         self.note = note
         self.deletedAt = deletedAt
+        self.isArchived = isArchived
     }
 }
