@@ -39,11 +39,13 @@ targets:
         MARKETING_VERSION: "0.1.0"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: 安全影像
-        INFOPLIST_KEY_NSCameraUsageDescription: 用于拍摄施工安全巡检照片，只允许现场实拍。
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: 用于录制巡检视频时的现场声音。
-        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: 用于在照片水印中记录拍摄地点。
-        INFOPLIST_KEY_NSFaceIDUsageDescription: 用于启动时验证身份，保护本地取证数据。
-        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: 用于把巡检照片存入系统相册，便于转交与归档。
+        INFOPLIST_KEY_NSCameraUsageDescription: 用于拍摄施工安全巡检照片，只允许现场实拍。例如，在工地现场拍下带时间地点水印的巡检记录。
+        INFOPLIST_KEY_NSMicrophoneUsageDescription: 用于录制巡检视频时的现场声音。例如，录制隐患整改过程时同步收录现场说明。
+        INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: 用于在照片水印中记录拍摄地点。例如，拍摄时自动写入当前坐标与地址，供事后核对拍摄位置。
+        INFOPLIST_KEY_NSFaceIDUsageDescription: 用于启动时验证身份，保护本地取证数据。例如，冷启动时需面容或设备密码才能查看台账。
+        INFOPLIST_KEY_NSMotionUsageDescription: 用于水平仪姿态识别。例如，取景时判断手机倾斜角度，在画面上叠加水平辅助线。
+        INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: 用于把巡检照片存入系统相册，便于转交与归档。例如，把带水印的隐患照片存到相册后发给监理。
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         # 允许横屏。不开这一项，`WatermarkPreviewMetrics` 里那套横竖屏判断永远不会被触发
         # ——手机转了，App 不转，代码写了也等于没写。

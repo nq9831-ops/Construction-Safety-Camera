@@ -46,6 +46,17 @@ public final class UserProfile {
     /// 打开后断网时该字段自动隐藏（不走占位文案）。
     public var weatherEnabled: Bool = false
 
+    /// 快拍模式：跳过确认页，快门直接归档。
+    /// 现场连拍时逐张确认太慢；快拍后在台账批量补录栏目与检查项。
+    public var quickCaptureEnabled: Bool = false
+
+    /// 录制 4K 视频。默认关：4K 码率大、发热快，且不是所有机型都支持
+    /// （`CameraSession.setVideoQuality` 会在设备拒绝时保持当前档）。
+    public var video4KEnabled: Bool = false
+
+    /// 录像静音（不收现场声音）。默认关。
+    public var micMuted: Bool = false
+
     /// 是否开启 iCloud 同步（密文 + 密钥）。
     ///
     /// 默认 `false`。**这是本项目唯一会削弱现有安全边界的开关**：
@@ -63,7 +74,10 @@ public final class UserProfile {
         watermarkStyleJSON: String? = nil,
         itemNameRequired: Bool = false,
         weatherEnabled: Bool = false,
-        icloudSyncEnabled: Bool = false
+        icloudSyncEnabled: Bool = false,
+        quickCaptureEnabled: Bool = false,
+        video4KEnabled: Bool = false,
+        micMuted: Bool = false
     ) {
         self.id = id
         self.inspectorName = inspectorName
@@ -74,5 +88,8 @@ public final class UserProfile {
         self.itemNameRequired = itemNameRequired
         self.weatherEnabled = weatherEnabled
         self.icloudSyncEnabled = icloudSyncEnabled
+        self.quickCaptureEnabled = quickCaptureEnabled
+        self.video4KEnabled = video4KEnabled
+        self.micMuted = micMuted
     }
 }

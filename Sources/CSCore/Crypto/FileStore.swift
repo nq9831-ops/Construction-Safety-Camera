@@ -58,6 +58,16 @@ public struct FileStore: Sendable {
         } else {
             try FileManager.default.moveItem(at: temporary, to: target)
         }
+
+        #if os(iOS)
+        // PRD §4.4：密文照片不随 iCloud 备份上云。排除标记是文件级属性，
+        // 「原子替换」会把它丢掉，所以每次写完都要重设一次。
+        // 失败不抛出：文件已安全落盘，备份标记失败不应打断拍摄流程。
+        var flagged = target
+        var resourceValues = URLResourceValues()
+        resourceValues.isExcludedFromBackup = true
+        try? flagged.setResourceValues(resourceValues)
+        #endif
     }
 
     /// 读回相对路径对应文件的字节。

@@ -35,6 +35,41 @@ public enum ModelContainerFactory {
             schema: schema,
             isStoredInMemoryOnly: isStoredInMemoryOnly
         )
-        return try ModelContainer(for: schema, configurations: configuration)
+        let container = try ModelContainer(for: schema, configurations: configuration)
+        #if os(iOS)
+        if !isStoredInMemoryOnly {
+            applyFileProtection()
+        }
+        #endif
+        return container
     }
+
+    #if os(iOS)
+    /// PRD §187：数据库启用 `NSFileProtectionComplete` 等级。
+    ///
+    /// SwiftData 的 `ModelConfiguration` 没有暴露 Core Data 的
+    /// `NSPersistentStoreFileProtectionKey`，改用文件属性达到同一效果：
+    /// 对 store 主文件与 `-wal`/`-shm` 伴生文件设 `.complete`。
+    /// 前台（解锁状态）读写不受影响；设备锁定后写库会失败——
+    /// 本 App 锁定期间没有写库路径（锁屏扩展只写文件不写库），语义正确。
+    ///
+    /// 不显式指定 store URL：改 URL 等于给老用户换库丢数据。
+    /// 就地对 Application Support 下的 `.store` 文件设属性。
+    private static func applyFileProtection() {
+        let fm = FileManager.default
+        let support = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        guard let support else { return }
+        let candidates = (try? fm.contentsOfDirectory(at: support, includingPropertiesForKeys: nil)) ?? []
+        for url in candidates where url.lastPathComponent.hasSuffix(".store") {
+            for suffix in ["", "-wal", "-shm"] {
+                let file = URL(fileURLWithPath: url.path + suffix)
+                guard fm.fileExists(atPath: file.path) else { continue }
+                try? fm.setAttributes(
+                    [.protectionKey: FileProtectionType.complete],
+                    ofItemAtPath: file.path
+                )
+            }
+        }
+    }
+    #endif
 }

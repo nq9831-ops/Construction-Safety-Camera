@@ -43,6 +43,12 @@ public final class Capture {
     /// 拍摄时的方位角（度，0 = 正北）。`nil` = 罗盘不可用。
     public var heading: Double?
 
+    /// 拍摄时的水平定位精度（米，CLLocation.horizontalAccuracy）。`nil` = 未记录。
+    ///
+    /// 烧进水印位置行的「±Xm」从这里来：重烧要能还原拍摄时刻的精度，
+    /// 不能事后用当前定位算一个。可选字段，SwiftData 轻量迁移自动带过存量记录。
+    public var locationAccuracy: Double?
+
     /// 拍摄时的天气文案（如「晴 12°C 东风 3 级」）。`nil` = 未开启或断网。
     ///
     /// 断网时**必须是 nil 而不是空串**：水印层对 nil 与空串都过滤，
@@ -88,6 +94,7 @@ public final class Capture {
         altitude: Double? = nil,
         heading: Double? = nil,
         weatherText: String? = nil,
+        locationAccuracy: Double? = nil,
         deletedAt: Date? = nil,
         isArchived: Bool = true
     ) {
@@ -107,6 +114,7 @@ public final class Capture {
         self.altitude = altitude
         self.heading = heading
         self.weatherText = weatherText
+        self.locationAccuracy = locationAccuracy
         self.deletedAt = deletedAt
         self.isArchived = isArchived
     }

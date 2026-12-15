@@ -45,7 +45,7 @@ public enum CaptureFieldBuilder {
                 label: "时间",
                 value: capture.capturedAt.formatted(
                     Date.VerbatimFormatStyle(
-                        format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits)",
+                        format: "\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
                         timeZone: .current,
                         calendar: Calendar(identifier: .gregorian)
                     )
@@ -105,6 +105,12 @@ public enum CaptureFieldBuilder {
         if !address.isEmpty { return address }
         let hasCoordinate = abs(capture.lat) > 0.0001 || abs(capture.lng) > 0.0001
         if hasCoordinate {
+            // 定位精度（米）是「位置可信度」的一部分：同样一组坐标，±5m 与 ±50m
+            // 的取证价值不同。精度只在坐标分支给出（地址本身就是模糊描述）；
+            // 未记录时如实只给坐标，不编造。
+            if let a = capture.locationAccuracy, a.isFinite, a > 0 {
+                return String(format: "%.5f, %.5f ±%.0fm", capture.lat, capture.lng, a)
+            }
             return String(format: "%.5f, %.5f", capture.lat, capture.lng)
         }
         return "定位不可用"

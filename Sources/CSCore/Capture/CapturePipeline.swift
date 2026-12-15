@@ -29,6 +29,8 @@ public struct CaptureInput: Sendable {
     public var altitude: Double?
     public var heading: Double?
     public var weatherText: String?
+    /// 拍摄时水平定位精度（米）。进 `Capture.locationAccuracy`，重烧时还原。
+    public var locationAccuracy: Double?
     public var photoRole: PhotoRole
     /// 水印字段，按绘制顺序。
     public var watermarkFields: [WatermarkField]
@@ -53,6 +55,7 @@ public struct CaptureInput: Sendable {
         altitude: Double? = nil,
         heading: Double? = nil,
         weatherText: String? = nil,
+        locationAccuracy: Double? = nil,
         photoRole: PhotoRole = .cover,
         watermarkFields: [WatermarkField],
         watermarkLayout: WatermarkLayout = WatermarkLayout(),
@@ -74,6 +77,7 @@ public struct CaptureInput: Sendable {
         self.altitude = altitude
         self.heading = heading
         self.weatherText = weatherText
+        self.locationAccuracy = locationAccuracy
         self.photoRole = photoRole
         self.watermarkFields = watermarkFields
         self.watermarkLayout = watermarkLayout
@@ -189,6 +193,7 @@ public struct CapturePipeline {
             altitude: input.altitude,
             heading: input.heading,
             weatherText: input.weatherText,
+            locationAccuracy: input.locationAccuracy,
             isArchived: input.isArchived
         )
         let photo = Photo(
