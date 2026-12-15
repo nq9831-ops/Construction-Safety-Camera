@@ -14,12 +14,15 @@ public enum WatermarkRenderer {
     ///   - image: 纯净原图（`Documents/Photos/original/`），水印只落在副本上。
     ///   - fields: 按绘制顺序给出的字段，空值行自动跳过。
     ///   - layout: 位置、字号、底衬与边距。
+    ///   - qrPayload: 防伪载荷（通常是原图哈希）。非空时在画幅的**另一侧**角上
+    ///     画一枚二维码；`nil` 或空串则不画——此时输出与不带二维码时逐像素一致。
     /// - Returns: 新画布上的合成图。没有任何可绘制内容（字段全空、或画布小到放不下一行）
     ///   时原样返回 `image`——此时输出与原图像素一致。
     public static func render(
         image: CGImage,
         fields: [WatermarkField],
-        layout: WatermarkLayout
+        layout: WatermarkLayout,
+        qrPayload: String? = nil
     ) -> CGImage {
         let canvasWidth = image.width
         let canvasHeight = image.height
@@ -38,7 +41,10 @@ public enum WatermarkRenderer {
         guard lineHeight > 0, usableHeight >= lineHeight else { return image }
         let maxLines = max(0, Int(usableHeight / lineHeight))
         let visibleTexts = Array(texts.prefix(maxLines))
-        guard !visibleTexts.isEmpty else { return image }
+        // 有二维码要画时不算「无内容」——否则只有二维码的图会被整张跳过。
+        let trimmedQR = (qrPayload ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let hasQR = !trimmedQR.isEmpty
+        guard !visibleTexts.isEmpty || hasQR else { return image }
 
         let backdropWidth = width - inset * 2
         guard backdropWidth > 0 else { return image }
@@ -59,12 +65,13 @@ public enum WatermarkRenderer {
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
 
         // 3) 底衬：高度 = 行数 × 行高，宽度随画幅自适应。
+        //    只有二维码、没有任何文字行时不画底衬——一个高度为 0 的框没有意义。
         let blockHeight = CGFloat(visibleTexts.count) * lineHeight
         let backdropY = layout.position == .top ? (height - inset - blockHeight) : inset
         let backdrop = CGRect(x: inset, y: backdropY, width: backdropWidth, height: blockHeight)
 
         let opacity = layout.resolvedBackdropOpacity
-        if opacity > 0 {
+        if opacity > 0, blockHeight > 0 {
             context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 0, alpha: CGFloat(opacity)))
             let radius = min(WatermarkLayout.cornerRadius, blockHeight / 2)
             context.addPath(CGPath(
@@ -103,6 +110,24 @@ public enum WatermarkRenderer {
                 y: slotCenterY - (ascent - descent) / 2
             )
             CTLineDraw(line, context)
+        }
+
+        // 5) 防伪二维码：贴在水印块的另一侧角上。
+        //    画不上就跳过——取证图的主体是照片，二维码是增强项，不能反过来吃掉主流程。
+        if hasQR,
+           let code = QRCodeRenderer.makeImage(payload: trimmedQR),
+           code.width > 0, code.height > 0 {
+            let frame = QRCodeRenderer.frame(
+                inCanvasOf: CGSize(width: width, height: height),
+                watermarkPosition: layout.position,
+                inset: inset
+            )
+            // 白底：二维码是深色模块，压在暗照片上会读不出来。
+            context.setFillColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 1))
+            context.fill(frame)
+            // 最近邻放大，保住模块边缘的锐利度。
+            context.interpolationQuality = .none
+            context.draw(code, in: frame)
         }
 
         return context.makeImage() ?? image

@@ -70,7 +70,13 @@ public struct WatermarkRebaker {
         // 与拍摄链路同一条换算：原图是 4032 宽，11pt 的字铺在上面就是一条糊线。
         // 重烧的调用方常常只传默认 layout，这里必须自己按画幅放大。
         let scaledLayout = layout.scaledForImageWidth(CGFloat(image.width))
-        let rendered = WatermarkRenderer.render(image: image, fields: fields, layout: scaledLayout)
+        // 重烧也要带二维码：不带的话重烧会把初版的防伪码抹掉。
+        let rendered = WatermarkRenderer.render(
+            image: image,
+            fields: fields,
+            layout: scaledLayout,
+            qrPayload: photo.originalHash
+        )
 
         guard let jpeg = try? thumbnails.fullSizeJPEGData(from: rendered) else {
             return false

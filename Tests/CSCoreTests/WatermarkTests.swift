@@ -219,6 +219,72 @@ final class WatermarkTests: XCTestCase {
         XCTAssertLessThan(bottomVersionUpper, 0.0005, "bottom 版式不应触碰上半区")
         XCTAssertGreaterThan(bottomVersionLower, threshold, "bottom 版式的差异应落在下半区")
     }
+
+    // MARK: - 防伪二维码
+
+    /// 带 qrPayload 时像素必须与不带时不同——防伪码得真的画上去。
+    func testQRPayloadChangesPixels() {
+        let source = makeSolidImage()
+        let fields = sampleFields()
+        let layout = WatermarkLayout(position: .bottom)
+
+        let withoutQR = WatermarkRenderer.render(
+            image: source, fields: fields, layout: layout, qrPayload: nil
+        )
+        let withQR = WatermarkRenderer.render(
+            image: source, fields: fields, layout: layout, qrPayload: "abc123def456"
+        )
+
+        XCTAssertEqual(withQR.width, source.width)
+        XCTAssertEqual(withQR.height, source.height)
+
+        let before = rgbaBytes(withoutQR)
+        let after = rgbaBytes(withQR)
+        let diff = meanDifference(before, after, rows: 0..<height, imageWidth: width)
+        XCTAssertGreaterThan(diff, 0.0001, "带 qrPayload 的输出应与不带时不同")
+    }
+
+    /// 空串与 nil 等价：都不能改变像素，也不能因为「内容为空」去报错或崩。
+    func testEmptyQRPayloadMatchesNil() {
+        let source = makeSolidImage()
+        let fields = sampleFields()
+        let layout = WatermarkLayout()
+
+        let nilQR = WatermarkRenderer.render(
+            image: source, fields: fields, layout: layout, qrPayload: nil
+        )
+        let emptyQR = WatermarkRenderer.render(
+            image: source, fields: fields, layout: layout, qrPayload: "   "
+        )
+
+        XCTAssertEqual(rgbaBytes(nilQR), rgbaBytes(emptyQR), "空白 qrPayload 应视同不画")
+    }
+
+    /// 二维码落在水印块的**另一侧**——同侧会与底衬重叠，扫不出来。
+    func testQRFrameIsOnOppositeSideFromWatermark() {
+        let size = CGSize(width: 400, height: 600)
+
+        let bottomWatermark = QRCodeRenderer.frame(inCanvasOf: size, watermarkPosition: .bottom, inset: 16)
+        XCTAssertGreaterThan(bottomWatermark.midY, size.height / 2, "水印在底 → 码在顶半区")
+
+        let topWatermark = QRCodeRenderer.frame(inCanvasOf: size, watermarkPosition: .top, inset: 16)
+        XCTAssertLessThan(topWatermark.midY, size.height / 2, "水印在顶 → 码在底半区")
+    }
+
+    /// 只有二维码、没有任何文字行时也要能画出来（不是早退返回原图）。
+    func testQRPayloadWithNoVisibleTextStillDraws() {
+        let source = makeSolidImage()
+        // 空 fields + 空 layout 字段顺序 → 无文字行，但二维码应该照画。
+        let layout = WatermarkLayout(fieldOrder: [])
+        let rendered = WatermarkRenderer.render(
+            image: source, fields: [], layout: layout, qrPayload: "payload"
+        )
+
+        let before = rgbaBytes(source)
+        let after = rgbaBytes(rendered)
+        let diff = meanDifference(before, after, rows: 0..<height, imageWidth: width)
+        XCTAssertGreaterThan(diff, 0.0001, "即使没有文字行，二维码也要画上去")
+    }
 }
 
 final class WatermarkFieldTests: XCTestCase {
