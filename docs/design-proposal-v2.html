@@ -289,6 +289,15 @@ h1{background:linear-gradient(90deg,#FFB25C,#FF6B00 55%,#0A84FF);
 .c3::before{border-bottom-color:#fffde8;top:-12px;left:auto;right:auto}
 /* 竖屏取景器角标从信息卡之下开始（原 top:150 压卡） */
 .vf{inset:186px 16px 260px}
+
+/* .grid div{aspect-ratio:1} 误伤 dayhead（它也是 grid 子 div）→ 复位 */
+.grid .dayhead{aspect-ratio:auto;background:none}
+/* 禁用快门不转呼吸环（视觉上不能像「可按」） */
+.shutterC.dis::before{animation:none;opacity:0}
+
+/* .det 的 absolute inset:0 用在了 .phone.det 上 → 手机自己绝对定位、两台互叠。
+   手机外壳保持 relative，.det 只保留 flex 布局。 */
+.phone.det{position:relative;inset:auto}
 </style>
 </head>
 <body>
