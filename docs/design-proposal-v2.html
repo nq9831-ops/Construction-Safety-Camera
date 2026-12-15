@@ -298,6 +298,9 @@ h1{background:linear-gradient(90deg,#FFB25C,#FF6B00 55%,#0A84FF);
 /* .det 的 absolute inset:0 用在了 .phone.det 上 → 手机自己绝对定位、两台互叠。
    手机外壳保持 relative，.det 只保留 flex 布局。 */
 .phone.det{position:relative;inset:auto}
+
+/* .set 同 .det 的误用：absolute inset:0 用在 .phone.set 上 → 设置手机跑到页顶叠住别区。手机壳保持 relative。 */
+.phone.set{position:relative;inset:auto}
 </style>
 </head>
 <body>
