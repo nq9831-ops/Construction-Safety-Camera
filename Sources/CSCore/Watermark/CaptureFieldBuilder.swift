@@ -69,7 +69,32 @@ public enum CaptureFieldBuilder {
                 label: "拍摄人",
                 value: trimmedInspector.isEmpty ? "未填写拍摄人" : trimmedInspector
             ),
+            WatermarkField(label: "海拔", value: Self.altitudeText(capture.altitude)),
+            WatermarkField(label: "方位角", value: Self.headingText(capture.heading)),
+            WatermarkField(label: "天气", value: capture.weatherText ?? ""),
         ]
+    }
+
+    // MARK: - 新字段的格式化（两处产生点共用）
+
+    /// 海拔文案。`nil` → 空串（水印层会过滤掉空值，达到「没数据就不显示」）。
+    public static func altitudeText(_ meters: Double?) -> String {
+        guard let meters, meters.isFinite else { return "" }
+        return String(format: "%.0f 米", meters)
+    }
+
+    /// 方位角文案：度数 + 八方位。`nil` → 空串。
+    ///
+    /// 只留度数不好读（「137°」是什么方向？），只留方位又丢精度，
+    /// 所以两个都给，取证时既能看到朝向也能复算。
+    public static func headingText(_ degrees: Double?) -> String {
+        guard let degrees, degrees.isFinite else { return "" }
+        let normalized = (degrees.truncatingRemainder(dividingBy: 360) + 360)
+            .truncatingRemainder(dividingBy: 360)
+        let names = ["北", "东北", "东", "东南", "南", "西南", "西", "西北"]
+        // 每个方位覆盖 45°，加 22.5° 偏移后取整即为最近方位。
+        let index = Int(((normalized + 22.5) / 45).rounded(.down)) % 8
+        return String(format: "%@ %.0f°", names[index], normalized)
     }
 
     /// 位置文案：地址优先，其次坐标，最后如实说明拿不到。

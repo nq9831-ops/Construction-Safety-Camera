@@ -34,6 +34,21 @@ public final class Capture {
     public var addressCache: String?
     public var note: String?
 
+    /// 海拔（米）。`nil` = 当时没拿到定位。
+    ///
+    /// 存下来而不是每次重算：重烧水印要能还原初版像素，现场重算只会得到
+    /// 另一个地点的海拔。
+    public var altitude: Double?
+
+    /// 拍摄时的方位角（度，0 = 正北）。`nil` = 罗盘不可用。
+    public var heading: Double?
+
+    /// 拍摄时的天气文案（如「晴 12°C 东风 3 级」）。`nil` = 未开启或断网。
+    ///
+    /// 断网时**必须是 nil 而不是空串**：水印层对 nil 与空串都过滤，
+    /// 但 nil 能让我们在「为什么没有这一行」上区分「没开」与「没网」。
+    public var weatherText: String?
+
     /// 进「最近删除」的时刻。`nil` 表示正常可见。
     ///
     /// 软删除而非直接物理删除：工地上误删一张取证照的代价很高（现场往往已经
@@ -70,6 +85,9 @@ public final class Capture {
         lng: Double,
         addressCache: String? = nil,
         note: String? = nil,
+        altitude: Double? = nil,
+        heading: Double? = nil,
+        weatherText: String? = nil,
         deletedAt: Date? = nil,
         isArchived: Bool = true
     ) {
@@ -86,6 +104,9 @@ public final class Capture {
         self.lng = lng
         self.addressCache = addressCache
         self.note = note
+        self.altitude = altitude
+        self.heading = heading
+        self.weatherText = weatherText
         self.deletedAt = deletedAt
         self.isArchived = isArchived
     }

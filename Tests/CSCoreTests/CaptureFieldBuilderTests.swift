@@ -96,4 +96,32 @@ final class CaptureFieldBuilderTests: XCTestCase {
         let fields = build(makeCapture(), order: ["不存在的字段", "工程"])
         XCTAssertEqual(fields.map(\.label), ["工程"])
     }
+
+    // MARK: - 新增字段（海拔 / 方位角 / 天气）
+
+    /// 没有数据时这三个字段必须产出空值——水印层会把空值过滤掉，
+    /// 这样「断网/没有罗盘」的表现就是那一行不存在，而不是「未获取」。
+    func testNewFieldsAreEmptyWhenDataMissing() {
+        let map = values(build(makeCapture()))
+        XCTAssertEqual(map["海拔"], "")
+        XCTAssertEqual(map["方位角"], "")
+        XCTAssertEqual(map["天气"], "")
+    }
+
+    func testAltitudeTextFormatting() {
+        XCTAssertEqual(CaptureFieldBuilder.altitudeText(1234.4), "1234 米")
+        XCTAssertEqual(CaptureFieldBuilder.altitudeText(nil), "")
+        XCTAssertEqual(CaptureFieldBuilder.altitudeText(.nan), "")
+    }
+
+    /// 方位角是「八方位 + 度数」，0° 必须归到「北」而不是「东北」。
+    func testHeadingTextFormatting() {
+        XCTAssertEqual(CaptureFieldBuilder.headingText(0), "北 0°")
+        XCTAssertEqual(CaptureFieldBuilder.headingText(90), "东 90°")
+        XCTAssertEqual(CaptureFieldBuilder.headingText(180), "南 180°")
+        XCTAssertEqual(CaptureFieldBuilder.headingText(270), "西 270°")
+        // 越界值要归一化，不能崩也不能返回空。
+        XCTAssertEqual(CaptureFieldBuilder.headingText(450), "东 90°")
+        XCTAssertEqual(CaptureFieldBuilder.headingText(nil), "")
+    }
 }

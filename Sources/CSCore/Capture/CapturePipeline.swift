@@ -26,6 +26,9 @@ public struct CaptureInput: Sendable {
     public var lng: Double
     public var addressCache: String?
     public var note: String?
+    public var altitude: Double?
+    public var heading: Double?
+    public var weatherText: String?
     public var photoRole: PhotoRole
     /// 水印字段，按绘制顺序。
     public var watermarkFields: [WatermarkField]
@@ -47,6 +50,9 @@ public struct CaptureInput: Sendable {
         lng: Double,
         addressCache: String? = nil,
         note: String? = nil,
+        altitude: Double? = nil,
+        heading: Double? = nil,
+        weatherText: String? = nil,
         photoRole: PhotoRole = .cover,
         watermarkFields: [WatermarkField],
         watermarkLayout: WatermarkLayout = WatermarkLayout(),
@@ -65,6 +71,9 @@ public struct CaptureInput: Sendable {
         self.lng = lng
         self.addressCache = addressCache
         self.note = note
+        self.altitude = altitude
+        self.heading = heading
+        self.weatherText = weatherText
         self.photoRole = photoRole
         self.watermarkFields = watermarkFields
         self.watermarkLayout = watermarkLayout
@@ -175,6 +184,9 @@ public struct CapturePipeline {
             lng: input.lng,
             addressCache: input.addressCache,
             note: input.note,
+            altitude: input.altitude,
+            heading: input.heading,
+            weatherText: input.weatherText,
             isArchived: input.isArchived
         )
         let photo = Photo(

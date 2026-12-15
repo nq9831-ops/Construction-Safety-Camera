@@ -40,6 +40,12 @@ public final class UserProfile {
     /// 打开后快门在检查项为空时禁用（`CameraScreen.canCapture` 读这个值）。
     public var itemNameRequired: Bool = false
 
+    /// 是否在水印里显示天气。
+    ///
+    /// 默认 `false`：这是本项目唯一的联网功能，不能默认打开。
+    /// 打开后断网时该字段自动隐藏（不走占位文案）。
+    public var weatherEnabled: Bool = false
+
     public init(
         id: String = UserProfile.singletonId,
         inspectorName: String = "",
@@ -47,7 +53,8 @@ public final class UserProfile {
         defaultProjectId: String? = nil,
         watermarkFieldKeys: [String]? = nil,
         watermarkStyleJSON: String? = nil,
-        itemNameRequired: Bool = false
+        itemNameRequired: Bool = false,
+        weatherEnabled: Bool = false
     ) {
         self.id = id
         self.inspectorName = inspectorName
@@ -56,5 +63,6 @@ public final class UserProfile {
         self.watermarkFieldKeys = watermarkFieldKeys
         self.watermarkStyleJSON = watermarkStyleJSON
         self.itemNameRequired = itemNameRequired
+        self.weatherEnabled = weatherEnabled
     }
 }
