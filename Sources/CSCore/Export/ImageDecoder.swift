@@ -29,7 +29,24 @@ public enum ImageDecoder {
     }
 
     /// 解码首个图像并按 EXIF 方向烘焙正向。
+    ///
+    /// **方向交给系统**：`kCGImageSourceCreateThumbnailWithTransform` 会让 ImageIO
+    /// 自己把 EXIF 方向烘焙进像素。自己写变换矩阵那条路（`normalized`）在真机上暴露过
+    /// 缺陷——矩阵按 UIKit 坐标（y 向下）写，却用 `CGContext.concatenate` 应用在
+    /// CoreGraphics 坐标（y 向上），宽高比非 1 的图上内容整体偏移，照片上半截变纯白。
+    /// 系统的实现没有这个坐标系陷阱。
     public static func decode(source: CGImageSource) -> CGImage? {
+        // 8192 而不是 4096：`.photo` 预设出 4032×3024，阈值必须高于它，
+        // 否则原图会被缩一次——取证照片要的是全分辨率。
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 8192,
+        ]
+        if let oriented = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+            return oriented
+        }
+        // 退回自己烘焙：系统路径失败时宁可要一张可能歪的图，也不要 nil。
         guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         return normalized(image, orientation: orientation(of: source))
     }
