@@ -20,17 +20,12 @@ targets:
   ConstructionSafetyCamera:
     type: application
     platform: iOS
-    sources:
-      # App/ 已删（9f939d9）——重写前端时重建 App/ 目录并取消下面这行注释
-      # - path: App
-      - path: Shared
+    # 前端（App/）与扩展（Extension/ ControlWidget/ Shared/ UITests/）已全部删除。
+    # 重写前端时在此填 sources（如 `- path: App`）并恢复扩展 target。
+    sources: []
     dependencies:
       - package: CSCore
         product: CSCore
-      - target: SecureCapture
-        embed: true
-      - target: CaptureControl
-        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera
@@ -54,108 +49,10 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
 
-  # 锁屏 / 相机键直启的取证扩展。
-  #
-  # 部署目标单独设为 18.0：LockedCameraCapture 框架自 iOS 18.0 起提供
-  # （部分 API 18.1），而已核实其 swiftinterface 的 @available 标注。
-  # 主 App 保持 17.0——iOS 17 设备上系统不会加载本扩展。
-  #
-  # extension point identifier 取自 Xcode 官方模板
-  # （Application Extension/Capture Extension.xctemplate 的 TemplateInfo.plist）：
-  # `com.apple.securecapture`。
-  SecureCapture:
-    type: extensionkit-extension
-    platform: iOS
-    deploymentTarget: "18.0"
-    sources:
-      - path: Extension
-      # 相机管线（CameraSession / CameraPreview / CameraLaunchCoordinator /
-      # AssetWriterRecorder）随 App/ 一并删除（commit 9f939d9）——重建
-      # App/Camera 后把这四行按原路径加回（git show 3bf9454:App/Camera/… 可取回）。
-      - path: Shared
-    dependencies:
-      - package: CSCore
-        product: CSCore
-    info:
-      path: Extension/Info.plist
-      properties:
-        CFBundleDisplayName: 安全取证
-        # ExtensionKit 扩展只认 `EXAppExtensionAttributes`。
-        # 这里**不能**再加 `NSExtension` 字典：那是传统 App Extension 的登记方式，
-        # 两者并存会让系统按传统扩展去注册 `com.apple.securecapture` 这个
-        # （传统体系里并不存在的）extension point，结果就是
-        # 「设置 → 相机 → 相机控制 → 锁屏时的相机访问」里看不到本 App。
-        # Xcode 官方模板（Capture Extension.xctemplate）也只写这一项。
-        EXAppExtensionAttributes:
-          EXExtensionPointIdentifier: com.apple.securecapture
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.SecureCapture
-        DEVELOPMENT_TEAM: H4FTZZFAAH
-        CODE_SIGN_STYLE: Automatic
-        CURRENT_PROJECT_VERSION: "1"
-        MARKETING_VERSION: "0.1.0"
-        GENERATE_INFOPLIST_FILE: NO
-        TARGETED_DEVICE_FAMILY: "1"
-        SKIP_INSTALL: YES
-
-  # 控制中心 / 锁屏 / 操作按钮的可挂载控件。
-  #
-  # 部署目标 18.0：`ControlWidget` 与 `CameraCaptureIntent` 均自 iOS 18.0 起提供
-  # （已读 SDK swiftinterface 核实，依据见 `Shared/CaptureIntent.swift` 注释）。
-  # 主 App 保持 17.0：iOS 17 设备装得上，只是看不到这个控件。
-  CaptureControl:
-    type: app-extension
-    platform: iOS
-    deploymentTarget: "18.0"
-    sources:
-      - path: ControlWidget
-      - path: Shared
-    info:
-      path: ControlWidget/Info.plist
-      properties:
-        CFBundleDisplayName: 安全取证
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.CaptureControl
-        DEVELOPMENT_TEAM: H4FTZZFAAH
-        CODE_SIGN_STYLE: Automatic
-        CURRENT_PROJECT_VERSION: "1"
-        MARKETING_VERSION: "0.1.0"
-        GENERATE_INFOPLIST_FILE: NO
-        TARGETED_DEVICE_FAMILY: "1"
-        SKIP_INSTALL: YES
-
-  # 真机 UI 自动化。用 accessibilityIdentifier 驱动，不靠人工点屏幕——
-  # 相机、闪光灯、录像这些在模拟器上根本测不了的能力，只能在真机上验。
-  AppUITests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources:
-      - path: UITests
-    dependencies:
-      - target: ConstructionSafetyCamera
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.UITests
-        DEVELOPMENT_TEAM: H4FTZZFAAH
-        CODE_SIGN_STYLE: Automatic
-        TEST_TARGET_NAME: ConstructionSafetyCamera
-        GENERATE_INFOPLIST_FILE: YES
-        TARGETED_DEVICE_FAMILY: "1"
-
 schemes:
   ConstructionSafetyCamera:
     build:
       targets:
         ConstructionSafetyCamera: all
-        AppUITests: [test]
     run:
       config: Debug
-    test:
-      config: Debug
-      gatherCoverageData: false
-      targets:
-        - AppUITests
