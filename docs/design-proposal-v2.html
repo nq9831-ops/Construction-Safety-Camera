@@ -96,7 +96,7 @@ h1{font-size:22px;margin-bottom:6px}
 .callout{position:absolute;z-index:60;background:#fffde8;color:#5a4a00;font-size:11px;line-height:1.5;
   padding:7px 10px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4);max-width:210px}
 .callout::before{content:"";position:absolute;border:6px solid transparent}
-.c1{right:8px;top:118px}.c1::before{border-bottom-color:#fffde8;top:-12px;right:24px}
+.c1{right:8px;top:186px}.c1::before{border-bottom-color:#fffde8;top:-12px;right:24px}
 .c3{right:10px;top:44%}.c3::before{border-bottom-color:#fffde8;top:-12px;left:20px}
 .c4{left:10px;top:150px}.c4::before{border-top-color:#fffde8;bottom:-12px;left:20px}
 
@@ -164,6 +164,13 @@ h1{font-size:22px;margin-bottom:6px}
 .tools{display:flex;justify-content:space-around;padding:7px 0 20px;background:#101318}
 .tools svg{width:21px;height:21px;fill:none;stroke:#dfe5ea;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .tools svg.bad{stroke:var(--danger)}
+
+/* 手势规格面板 */
+.gest{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;
+  font-size:12.5px;line-height:2.05;color:#cdd5dd;max-width:420px;flex:0 0 auto}
+.gest b{color:#fff}
+.gest .g{display:flex;gap:12px;align-items:baseline}
+.gest .g i{font-style:normal;color:var(--orange);flex:0 0 92px;font-weight:600}
 
 /* 机制流程条 */
 .flow{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;max-width:900px;margin-bottom:20px}
@@ -430,7 +437,7 @@ h1{font-size:22px;margin-bottom:6px}
           <div class="t" style="font-size:19px">已选 3 条</div>
           <div class="chips" style="padding-top:6px"><i>全选</i><i>取消</i></div>
         </div>
-        <div class="grid">
+        <div class="grid" style="padding-bottom:82px">
           <div class="g2"><span class="chk on">✓</span><em>10:43</em></div><div><span class="chk on">✓</span><em>10:31</em></div><div class="haz"><span class="chk on">✓</span><em>10:12</em></div>
           <div><span class="chk"></span><em>09:58</em></div><div class="g3"><span class="chk"></span><em>09:40</em></div><div><span class="chk"></span><em>09:21</em></div>
           <div><span class="chk"></span><em>16:20</em></div><div class="g3"><span class="chk"></span><em>15:07</em></div>
