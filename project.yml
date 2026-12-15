@@ -21,7 +21,8 @@ targets:
     type: application
     platform: iOS
     sources:
-      - path: App
+      # App/ 已删（9f939d9）——重写前端时重建 App/ 目录并取消下面这行注释
+      # - path: App
       - path: Shared
     dependencies:
       - package: CSCore
@@ -68,10 +69,9 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: Extension
-      - path: App/Camera/CameraSession.swift
-      - path: App/Camera/CameraPreview.swift
-      - path: App/Camera/CameraLaunchCoordinator.swift
-      - path: App/Camera/AssetWriterRecorder.swift
+      # 相机管线（CameraSession / CameraPreview / CameraLaunchCoordinator /
+      # AssetWriterRecorder）随 App/ 一并删除（commit 9f939d9）——重建
+      # App/Camera 后把这四行按原路径加回（git show 3bf9454:App/Camera/… 可取回）。
       - path: Shared
     dependencies:
       - package: CSCore
