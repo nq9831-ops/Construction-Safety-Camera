@@ -87,18 +87,42 @@ public struct WatermarkRebaker {
 
         // 4. 缩略图是**独立文件**，而图库网格显示的正是它。不重写这一步会出现
         //    「重烧成功了，但图库里看到的还是旧图」——用户会直接判定功能坏了。
-        if let thumbPath = photo.thumbPath, !thumbPath.isEmpty,
-           let thumb = thumbnails.makeThumbnail(from: rendered),
-           let thumbJPEG = try? thumbnails.jpegData(from: thumb) {
-            try? thumbnails.writeJPEG(thumb, forPhotoId: photo.id, rootURL: thumbRootURL)
+        //
+        //    这里不用 `try?` 吞掉失败：缩略图写不进去时水印副本已经更新了，
+        //    结果是「详情页新、图库旧」，只有把失败写进审计记录才解释得清。
+        var thumbnailNote = ""
+        if let thumbPath = photo.thumbPath, !thumbPath.isEmpty {
+            do {
+                guard let thumb = thumbnails.makeThumbnail(from: rendered) else {
+                    thumbnailNote = "；缩略图重建失败"
+                    return finish(capture: capture, inspectorName: inspectorName, thumbnailNote: thumbnailNote, in: context)
+                }
+                let thumbJPEG = try thumbnails.jpegData(from: thumb)
+                try thumbnails.writeJPEG(thumb, forPhotoId: photo.id, rootURL: thumbRootURL)
+            } catch {
+                thumbnailNote = "；缩略图写入失败（图库可能仍显示旧图）"
+            }
         }
 
-        // 4. 留痕：写明重烧时的上下文，避免日后无法解释像素为何与初版不同
+        return finish(capture: capture, inspectorName: inspectorName, thumbnailNote: thumbnailNote, in: context)
+    }
+
+    /// 写审计记录并返回成功。
+    ///
+    /// 抽出来是因为「缩略图失败」这条路径也要留痕，不能静默返回 true。
+    @discardableResult
+    private func finish(
+        capture: Capture,
+        inspectorName: String,
+        thumbnailNote: String,
+        in context: ModelContext
+    ) -> Bool {
+        // 留痕：写明重烧时的上下文，避免日后无法解释像素为何与初版不同
         let log = AuditLog(
             action: .edit,
             field: "watermarkRebaked",
             fromValue: nil,
-            toValue: "重烧于 \(Date.now.formatted(date: .numeric, time: .standard))（拍摄人：\(inspectorName)）"
+            toValue: "重烧于 \(Date.now.formatted(date: .numeric, time: .standard))（拍摄人：\(inspectorName)）\(thumbnailNote)"
         )
         context.insert(log)
         log.capture = capture
