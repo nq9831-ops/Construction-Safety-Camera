@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>安全影像 · 终稿演示 v2</title>
+<title>安全影像 · 终稿演示 v2.1</title>
 <style>
 :root{
   --orange:#FF6B00; --bg:#0d0f12; --panel:#161a20; --line:#2a3038;
@@ -12,11 +12,15 @@
 *{margin:0;padding:0;box-sizing:border-box;-webkit-font-smoothing:antialiased}
 body{background:var(--bg);color:var(--text);font-family:-apple-system,"PingFang SC",sans-serif;padding:24px}
 h1{font-size:22px;margin-bottom:6px}
-.sub{color:var(--text2);font-size:13px;margin-bottom:8px;line-height:1.7}
+.sub{color:var(--text2);font-size:13px;margin-bottom:14px;line-height:1.7}
 .sub b{color:#ffb35c}
-.sec{margin:34px 0 10px;font-size:17px;font-weight:800;display:flex;align-items:center;gap:10px}
+.topnav{position:sticky;top:0;background:var(--bg);z-index:99;display:flex;gap:8px;padding:10px 0;
+  border-bottom:1px solid var(--line);margin-bottom:8px}
+.topnav a{color:var(--text2);text-decoration:none;font-size:12.5px;padding:6px 14px;border-radius:999px;
+  background:var(--panel);border:1px solid var(--line)}
+.sec{margin:36px 0 10px;font-size:17px;font-weight:800;display:flex;align-items:center;gap:10px;scroll-margin-top:70px}
 .sec::before{content:"";width:4px;height:18px;background:var(--orange);border-radius:2px}
-.note{color:var(--text2);font-size:12px;margin-bottom:18px;line-height:1.8;max-width:860px}
+.note{color:var(--text2);font-size:12px;margin-bottom:18px;line-height:1.8;max-width:880px}
 .note b{color:#ffb35c}
 .row{display:flex;gap:36px;flex-wrap:wrap;align-items:flex-start}
 .vwrap{display:flex;flex-direction:column;gap:8px}
@@ -36,7 +40,7 @@ h1{font-size:22px;margin-bottom:6px}
   background:#fff;opacity:.9;border-radius:3px;z-index:50}
 .phone.land .homebar{bottom:50%;left:12px;transform:translateY(-50%);width:5px;height:140px}
 
-/* ---- 拍照页 C ---- */
+/* ---- 拍照页 ---- */
 .cam{position:absolute;inset:0;background:linear-gradient(160deg,#7a8a6e 0%,#5c6b55 40%,#3d4a3a 100%)}
 .cam .crowd{position:absolute;inset:0;opacity:.22;
   background:repeating-linear-gradient(45deg,transparent 0 60px,#ffb35c33 60px 64px)}
@@ -48,24 +52,43 @@ h1{font-size:22px;margin-bottom:6px}
 .fieldRow{display:flex;gap:8px;margin-bottom:8px}
 .fieldRow .f{flex:1;height:46px;border-radius:11px;background:rgba(255,255,255,.1);
   border:1px solid rgba(255,255,255,.16);display:flex;flex-direction:column;justify-content:center;padding:0 12px;
-  backdrop-filter:blur(6px)}
+  backdrop-filter:blur(6px);position:relative}
 .fieldRow .f em{font-style:normal;font-size:10px;color:var(--text2)}
-.fieldRow .f b{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fieldRow .f b{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:12px}
 .fieldRow .f b.hl{color:var(--yellow)}
+.fieldRow .f .chev{position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  color:var(--text2);font-size:11px}
+.fieldRow .f.empty b{color:#77818c;font-weight:400}
 .wm{position:absolute;font-size:12.5px;line-height:1.55;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95);z-index:20}
 .wm .status{font-size:26px;font-weight:800;display:block;margin-bottom:4px}
+.wm .clip{opacity:.72}
 .shutterRowC{position:absolute;bottom:120px;left:0;right:0;display:flex;justify-content:space-evenly;align-items:center;z-index:30}
 .modeC{width:58px;height:58px;border-radius:50%;background:rgba(0,0,0,.45);color:#fff;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;backdrop-filter:blur(4px)}
 .modeC i{font-style:normal;font-size:18px}
 .modeC em{font-style:normal;font-size:9px;color:var(--text2)}
+.modeC.dis{opacity:.38}
 .shutterC{width:80px;height:80px;border-radius:50%;border:4px solid var(--orange);
   background:rgba(255,255,255,.2);display:flex;align-items:center;justify-content:center}
 .shutterC::after{content:"";width:62px;height:62px;border-radius:50%;background:#fff}
+.shutterC.dis{border-color:#8a5a30}
+.shutterC.dis::after{background:#b98a5a}
+.countbig{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:35;
+  font-size:110px;font-weight:700;color:#fff;text-shadow:0 4px 24px rgba(0,0,0,.6);font-variant-numeric:tabular-nums}
+.recbar{position:absolute;bottom:200px;left:50%;transform:translateX(-50%);z-index:30;
+  display:flex;align-items:center;gap:10px}
+.recbar .dot{color:var(--danger);font-size:12px}
+.recbar .t{font-size:13px;color:#fff;font-variant-numeric:tabular-nums;background:rgba(0,0,0,.55);
+  padding:6px 14px;border-radius:999px}
+.recbar .p{width:34px;height:28px;border-radius:999px;background:rgba(0,0,0,.55);
+  display:flex;align-items:center;justify-content:center;color:#fff;font-size:12px}
+.recbar .p.pause{color:var(--yellow)}
 .catC{position:absolute;bottom:66px;left:0;right:0;display:flex;gap:7px;padding:0 14px;overflow:hidden;z-index:30}
 .catC i{font-style:normal;flex:0 0 auto;font-size:12px;color:#dfe5ea;background:rgba(20,24,30,.7);
   border:1px solid rgba(255,255,255,.14);padding:6px 12px;border-radius:8px}
 .catC i.on{background:var(--orange);border-color:var(--orange);color:#fff;font-weight:700}
+.focusring{position:absolute;left:56%;top:38%;width:76px;height:76px;z-index:25;
+  border:1.5px solid var(--yellow);border-radius:6px}
 .zoombadge{position:absolute;right:14px;top:56%;z-index:30;display:flex;flex-direction:column;gap:14px}
 .zoombadge span{color:#fff;font-size:12px;width:42px;height:42px;border-radius:50%;
   display:flex;align-items:center;justify-content:center;background:rgba(30,30,30,.5)}
@@ -74,13 +97,17 @@ h1{font-size:22px;margin-bottom:6px}
   padding:7px 10px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.4);max-width:210px}
 .callout::before{content:"";position:absolute;border:6px solid transparent}
 .c1{right:8px;top:118px}.c1::before{border-bottom-color:#fffde8;top:-12px;right:24px}
-.c2{left:6px;bottom:96px}.c2::before{border-top-color:#fffde8;bottom:-12px;left:24px}
 .c3{right:10px;top:44%}.c3::before{border-bottom-color:#fffde8;top:-12px;left:20px}
+.c4{left:10px;top:150px}.c4::before{border-top-color:#fffde8;bottom:-12px;left:20px}
 
-/* ---- 图库 B ---- */
+/* ---- 图库 ---- */
 .lib{position:absolute;inset:0;background:#0b0d10;display:flex;flex-direction:column}
 .libtop{padding:56px 16px 10px;background:#0b0d10}
 .libtop .t{font-size:24px;font-weight:800}
+.pendingbar{display:flex;align-items:center;gap:10px;background:rgba(255,107,0,.12);
+  border:1px solid rgba(255,107,0,.35);border-radius:12px;padding:10px 14px;margin:8px 0 10px;font-size:12.5px}
+.pendingbar b{color:var(--orange)}
+.pendingbar .go{margin-left:auto;color:var(--orange);font-weight:700}
 .stat{display:flex;gap:10px;margin:8px 0 10px}
 .stat .s{flex:1;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
 .stat .s em{font-style:normal;font-size:10px;color:var(--text2);display:block}
@@ -96,119 +123,232 @@ h1{font-size:22px;margin-bottom:6px}
 .grid div.haz::after{content:"⚠";position:absolute;left:5px;top:5px;font-size:10px}
 .grid div em{position:absolute;right:5px;bottom:5px;font-style:normal;font-size:9.5px;color:#fff;
   text-shadow:0 1px 2px #000}
-.dayhead{grid-column:1/-1;font-size:12px;color:var(--text2);padding:8px 2px 4px}
+.grid div .wmthumb{position:absolute;left:0;right:0;bottom:16px;font-size:6.5px;line-height:1.5;
+  color:#fff;text-shadow:0 .5px 1px #000;padding:0 4px;opacity:.9;text-align:left}
+.grid div .chk{position:absolute;left:6px;top:6px;width:20px;height:20px;border-radius:50%;
+  border:1.5px solid rgba(255,255,255,.85)}
+.grid div .chk.on{background:var(--orange);border-color:var(--orange);display:flex;
+  align-items:center;justify-content:center;color:#fff;font-size:11px}
+.dayhead{grid-column:1/-1;font-size:12px;color:var(--text2);padding:8px 2px 4px;display:flex;align-items:center;gap:6px}
+.batchbar{position:absolute;bottom:0;left:0;right:0;height:74px;background:#14181e;border-top:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-around;padding-bottom:14px;z-index:30;font-size:20px}
+.batchbar i{font-style:normal;color:#e8edf2}
+.batchbar i.dis{opacity:.3}
 .tabbar{height:78px;background:#101318;border-top:1px solid var(--line);display:flex;z-index:30}
 .tabbar .tb{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
   font-size:10px;color:var(--text2)}
 .tabbar .tb.on{color:var(--orange)}
-.tabbar .tb i{font-style:normal;font-size:20px}
+.tabbar svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 
-/* ---- 详情 B ---- */
+/* ---- 详情 ---- */
 .det{position:absolute;inset:0;background:#000;display:flex;flex-direction:column}
 .detimg{flex:0 0 62%;background:linear-gradient(160deg,#7a8a6e,#3d4a3a);position:relative}
-.detimg .back{position:absolute;top:60px;left:16px;font-size:22px;color:#fff;text-shadow:0 1px 4px #000}
-.detimg .counter{position:absolute;top:66px;right:18px;font-size:12px;color:#fff;opacity:.8;font-variant-numeric:tabular-nums}
+.detimg .back{position:absolute;top:60px;left:16px;font-size:15px;color:#fff;text-shadow:0 1px 4px #000;
+  display:flex;align-items:center;gap:4px}
+.detimg .counter{position:absolute;top:64px;right:18px;font-size:12px;color:#fff;opacity:.8;font-variant-numeric:tabular-nums;
+  background:rgba(0,0,0,.35);padding:3px 10px;border-radius:999px}
+.detimg .play{position:absolute;left:50%;top:46%;transform:translate(-50%,-50%);
+  width:62px;height:62px;border-radius:50%;background:rgba(0,0,0,.45);
+  display:flex;align-items:center;justify-content:center;color:#fff;font-size:22px;backdrop-filter:blur(3px)}
+.detimg .dur{position:absolute;right:14px;bottom:16px;font-size:10.5px;color:#fff;
+  background:rgba(0,0,0,.55);padding:3px 9px;border-radius:999px;font-variant-numeric:tabular-nums}
 .detimg .pinch{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
-  width:120px;height:120px;border:1.5px dashed rgba(255,255,255,.55);border-radius:16px}
-.info{background:#101318;padding:14px 16px 6px;flex:1;border-radius:24px 24px 0 0;
+  width:120px;height:120px;border:1.5px dashed rgba(255,255,255,.5);border-radius:16px}
+.info{background:#101318;padding:12px 16px 6px;flex:1;border-radius:24px 24px 0 0;
   border-top:1px solid var(--line);margin-top:-20px;position:relative;z-index:10;overflow:hidden}
 .grab{width:40px;height:4px;border-radius:2px;background:#3a414b;margin:0 auto 10px}
 .info .row{display:flex;justify-content:space-between;padding:6.5px 0;border-bottom:1px solid #1c2128;font-size:12.5px}
 .info .row em{font-style:normal;color:var(--text2)}
-.info .row b{font-weight:600;font-variant-numeric:tabular-nums}
+.info .row b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
 .info .row b.cat{color:var(--orange)}
 .tools{display:flex;justify-content:space-around;padding:7px 0 20px;background:#101318}
-.tools i{font-style:normal;font-size:20px}
+.tools svg{width:21px;height:21px;fill:none;stroke:#dfe5ea;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tools svg.bad{stroke:var(--danger)}
 
-/* 手势表 */
-.gest{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;
-  font-size:12.5px;line-height:2.05;color:#cdd5dd;max-width:420px}
-.gest b{color:#fff}
-.gest .g{display:flex;gap:12px}
-.gest .g i{font-style:normal;color:var(--orange);flex:0 0 92px}
+/* 机制流程条 */
+.flow{display:flex;gap:8px;align-items:stretch;flex-wrap:wrap;max-width:900px;margin-bottom:20px}
+.flow .step{flex:1;min-width:170px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.flow .step em{font-style:normal;font-size:10px;color:var(--orange);display:block;margin-bottom:4px;font-weight:700}
+.flow .step p{font-size:12px;line-height:1.65;color:#cdd5dd}
+.flow .arrow{align-self:center;color:var(--text2);font-size:18px}
 </style>
 </head>
 <body>
 
-<h1>安全影像 · 终稿演示 v2</h1>
-<div class="sub">已按你的选择重做：<b>拍照 C（信息前置工作台）· 图库 B（工作台式）· 详情 B（信息面板式）· 设置维持</b>。<br>
-三个硬要求单独立了演示区：<b>① 所见即所得</b>（取景器水印 = 成图水印，同一渲染函数同一换算）、<b>② 横竖屏自动检测</b>（水印位置跟着拍摄方向走）、<b>③ 图库手感对齐 iPhone 相册</b>（手势规格逐条列出）。</div>
+<h1>安全影像 · 终稿演示 v2.1</h1>
+<div class="sub">拍照 C · 图库 B · 详情 B · 设置维持。本版补全<b>全部界面状态</b>（倒计时 / 录像中 / 快门禁用 / 多选批量 / 待归档提示 / 视频详情），工具栏换精细图标，机制区补数据流。</div>
 
-<!-- ① 拍照页竖屏 -->
-<div class="sec">① 拍照页 · 竖屏（方案 C 终稿）</div>
-<div class="note">工程/地点/检查项在取景器上方<b>常驻两行小卡</b>——拍前可见、点一下就改，不用再展开面板；九栏目收到底部单行；快门两侧「快拍 / 录像」双键。右下角水印预览与成图<b>逐像素同源</b>（见③的机制说明）。</div>
+<div class="topnav">
+  <a href="#s1">① 竖屏拍照</a><a href="#s2">② 横屏</a><a href="#s3">③ 状态补全</a><a href="#s4">④ 所见即所得</a><a href="#s5">⑤ 图库</a><a href="#s6">⑥ 详情与手感</a>
+</div>
+
+<!-- ① 竖屏 -->
+<div class="sec" id="s1">① 拍照页 · 竖屏</div>
+<div class="note">信息小卡右侧加 <b>› 编辑暗示</b>（整卡可点弹出输入，不只看着）；未填时显示<b>灰色占位</b>（「先拍后补」不是错误态）。</div>
 <div class="row">
+  <div class="phone">
+    <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
+    <div class="cam"><div class="crowd"></div><div class="worker"></div></div>
+    <div class="focusring"></div>
+    <div class="topC">
+      <div class="fieldRow">
+        <div class="f"><em>检查项</em><b>基坑支护变形观测</b><span class="chev">›</span></div>
+        <div class="f" style="flex:0 0 104px"><em>栏目</em><b class="hl">日常巡检</b><span class="chev">▾</span></div>
+      </div>
+      <div class="fieldRow">
+        <div class="f"><em>工程</em><b>厦沙高速</b><span class="chev">›</span></div>
+        <div class="f"><em>地点</em><b>基坑东侧</b><span class="chev">▾</span></div>
+      </div>
+    </div>
+    <div class="zoombadge"><span class="on">1</span><span>2</span><span>4</span></div>
+    <div class="wm" style="right:16px;bottom:200px;text-align:right">
+      <span class="status">施工中</span>
+      多云 29度 东北风3级 ±5m<br>
+      经度: 118.081748 · 纬度: 24.792554<br>
+      厦门市同安区S206(云洋路)<br>
+      工程名称: 厦沙高速<br>
+      施工地点: 基坑东侧<br>
+      <b>2026-12-15 10:43:46</b>
+    </div>
+    <div class="callout c1">↖ 水印预览与成图<b>同一渲染函数</b>：看到的 = 存下的（见 ④）</div>
+    <div class="shutterRowC">
+      <div class="modeC"><i>⚡︎</i><em>快拍</em></div>
+      <div class="shutterC"></div>
+      <div class="modeC"><i>⏺</i><em>录像</em></div>
+    </div>
+    <div class="catC"><i class="on">日常巡检</i><i>隐患记录</i><i>整改前</i><i>整改后</i><i>班前教育</i><i>特种设备</i><i>临边洞口</i><i>消防动火</i><i>文明施工</i></div>
+    <div class="homebar"></div>
+  </div>
   <div class="vwrap">
-    <div class="vlabel"><b>竖屏构图</b></div>
-    <div class="phone">
+    <div class="vlabel"><b>空态降级（首次安装 / 未选工程）</b></div>
+    <div class="phone" style="height:700px">
       <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
-      <div class="cam"><div class="crowd"></div><div class="worker"></div></div>
+      <div class="cam"><div class="crowd" style="opacity:.1"></div></div>
       <div class="topC">
         <div class="fieldRow">
-          <div class="f"><em>检查项</em><b>基坑支护变形观测</b></div>
-          <div class="f" style="flex:0 0 104px"><em>栏目</em><b class="hl">日常巡检 ▾</b></div>
+          <div class="f empty"><em>检查项</em><b>现场填写或拍后补录</b><span class="chev">›</span></div>
+          <div class="f" style="flex:0 0 104px"><em>栏目</em><b class="hl">日常巡检</b><span class="chev">▾</span></div>
         </div>
         <div class="fieldRow">
-          <div class="f"><em>工程</em><b>厦沙高速</b></div>
-          <div class="f"><em>地点</em><b>基坑东侧 ▾</b></div>
+          <div class="f empty"><em>工程</em><b>去设置里创建 ›</b><span class="chev"></span></div>
+          <div class="f empty"><em>地点</em><b>未选择</b><span class="chev"></span></div>
         </div>
       </div>
-      <div class="zoombadge"><span class="on">1</span><span>2</span><span>4</span></div>
-      <div class="wm" style="right:16px;bottom:200px;text-align:right">
-        <span class="status">施工中</span>
-        多云 29度 东北风3级 ±5m<br>
-        经度: 118.081748 · 纬度: 24.792554<br>
-        厦门市同安区S206(云洋路)<br>
-        工程名称: 厦沙高速<br>
-        施工地点: 基坑东侧<br>
-        <b>2026-12-15 10:43:46</b>
+      <div class="wm" style="right:16px;bottom:200px;text-align:right;opacity:.85">
+        <span class="status">未命名工程</span>
+        经纬度获取中…<br>
+        <b>2026-12-15 09:00:00</b>
       </div>
-      <div class="callout c1">↖ 水印预览与成图<b>同一渲染函数</b>：看到的=存下的</div>
-      <div class="shutterRowC">
+      <div class="callout c4" style="top:200px">水印按真实字段<b>如实降级</b>：没工程写「未命名工程」，没定位显示「获取中」——绝不占位假数据</div>
+      <div class="shutterRowC" style="opacity:.9">
         <div class="modeC"><i>⚡︎</i><em>快拍</em></div>
         <div class="shutterC"></div>
         <div class="modeC"><i>⏺</i><em>录像</em></div>
       </div>
-      <div class="catC"><i class="on">日常巡检</i><i>隐患记录</i><i>整改前</i><i>整改后</i><i>班前教育</i><i>特种设备</i><i>临边洞口</i><i>消防动火</i><i>文明施工</i></div>
       <div class="homebar"></div>
     </div>
   </div>
 </div>
 
-<!-- ② 拍照页横屏 -->
-<div class="sec">② 拍照页 · 横屏（自动检测方向）</div>
-<div class="note">手机横过来时<b>不需要任何操作</b>：信息小卡自动收成一行（横向空间够、纵向金贵）；水印信息块<b>贴横构图的右下角</b>（按成图横画幅重新排版，不是把竖屏的块挪个位置）；快门区移到右侧竖排。水印位置由<b>拍摄方向决定</b>，成图横画幅、水印就横排。</div>
+<!-- ② 横屏 -->
+<div class="sec" id="s2">② 拍照页 · 横屏（自动检测）</div>
+<div class="note">信息卡自动收成<b>单行横排</b>（纵向空间金贵）；水印按<b>横画幅</b>重排位置与行宽——位置由拍摄方向决定，零手动操作。</div>
+<div class="row">
+  <div class="phone land">
+    <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
+    <div class="cam"><div class="crowd" style="background:repeating-linear-gradient(45deg,transparent 0 80px,#ffb35c33 80px 84px)"></div><div class="worker" style="left:30%;bottom:24%"></div></div>
+    <div class="topC" style="padding:44px 20px 10px;display:flex;gap:8px">
+      <div class="f" style="flex:0 0 200px"><em>检查项</em><b>基坑支护变形观测</b><span class="chev">›</span></div>
+      <div class="f" style="flex:0 0 96px"><em>栏目</em><b class="hl">日常巡检</b><span class="chev">▾</span></div>
+      <div class="f" style="flex:0 0 96px"><em>工程</em><b>厦沙高速</b><span class="chev">›</span></div>
+      <div class="f" style="flex:0 0 96px"><em>地点</em><b>基坑东侧</b><span class="chev">▾</span></div>
+    </div>
+    <div class="wm" style="left:20px;bottom:24px">
+      <span class="status">施工中</span>
+      多云 29度 ±5m · 118.081748, 24.792554<br>
+      厦沙高速 · 基坑东侧 · <b>10:43:46</b>
+    </div>
+    <div class="callout c3">水印按<b>横画幅</b>重排位置与行宽</div>
+    <div class="shutterRowC" style="left:auto;right:0;width:190px;bottom:40px;top:auto;flex-direction:column;gap:10px">
+      <div class="modeC" style="flex-direction:row;gap:8px;width:150px;height:48px;border-radius:24px"><i>⚡︎</i><em>快拍</em></div>
+      <div class="shutterC" style="width:66px;height:66px"></div>
+      <div class="modeC" style="flex-direction:row;gap:8px;width:150px;height:48px;border-radius:24px"><i>⏺</i><em>录像</em></div>
+    </div>
+    <div class="homebar"></div>
+  </div>
+</div>
+
+<!-- ③ 状态补全 -->
+<div class="sec" id="s3">③ 拍照页 · 其余三态（倒计时 / 录像中 / 快门禁用）</div>
+<div class="note">状态完备是打磨底线：这三个态之前只存在于代码里，现在排进设计——<b>倒计时大数字压画面中央</b>、<b>录像中红点计时 + 暂停键</b>、<b>检查项必填未填时快门与快拍同步禁用</b>（不是只有快门变灰）。</div>
 <div class="row">
   <div class="vwrap">
-    <div class="vlabel"><b>横屏构图（自动）</b></div>
-    <div class="phone land">
+    <div class="vlabel"><b>定时倒计时中</b></div>
+    <div class="phone" style="height:700px">
       <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
-      <div class="cam"><div class="crowd" style="background:repeating-linear-gradient(45deg,transparent 0 80px,#ffb35c33 80px 84px)"></div><div class="worker" style="left:30%;bottom:24%"></div></div>
-      <div class="topC" style="padding:44px 20px 10px;display:flex;gap:8px">
-        <div class="f" style="flex:0 0 200px"><em>检查项</em><b>基坑支护变形观测</b></div>
-        <div class="f" style="flex:0 0 90px"><em>栏目</em><b class="hl">日常巡检 ▾</b></div>
-        <div class="f" style="flex:0 0 90px"><em>工程</em><b>厦沙高速</b></div>
-        <div class="f" style="flex:0 0 90px"><em>地点</em><b>基坑东侧 ▾</b></div>
+      <div class="cam"><div class="crowd" style="opacity:.15"></div></div>
+      <div class="countbig">3</div>
+      <div class="callout" style="left:50%;top:62%;transform:translateX(-50%)">再点一次快门 = 取消倒计时</div>
+      <div class="shutterRowC" style="opacity:.75">
+        <div class="modeC dis"><i>⚡︎</i><em>快拍</em></div>
+        <div class="shutterC" style="opacity:.9"></div>
+        <div class="modeC dis"><i>⏺</i><em>录像</em></div>
       </div>
-      <div class="wm" style="left:20px;bottom:24px">
-        <span class="status">施工中</span>
-        多云 29度 ±5m · 118.081748, 24.792554<br>
-        厦沙高速 · 基坑东侧 · <b>10:43:46</b>
+      <div class="homebar"></div>
+    </div>
+  </div>
+  <div class="vwrap">
+    <div class="vlabel"><b>录像中（可暂停）</b></div>
+    <div class="phone" style="height:700px">
+      <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
+      <div class="cam"><div class="crowd" style="opacity:.12"></div></div>
+      <div class="recbar">
+        <span class="dot">●</span>
+        <span class="t">00:47</span>
+        <span class="p pause">⏸</span>
       </div>
-      <div class="callout c3">水印按<b>横画幅</b>重排位置与行宽</div>
-      <div class="shutterRowC" style="left:auto;right:0;width:190px;bottom:40px;top:auto;flex-direction:column;gap:10px">
-        <div class="modeC" style="flex-direction:row;gap:8px;width:150px;height:48px;border-radius:24px"><i>⚡︎</i><em>快拍</em></div>
-        <div class="shutterC" style="width:66px;height:66px"></div>
-        <div class="modeC" style="flex-direction:row;gap:8px;width:150px;height:48px;border-radius:24px"><i>⏺</i><em>录像</em></div>
+      <div class="callout" style="left:10px;top:150px">暂停中 ⏸ → ▶（橙色提示继续）；<br>快门 = 停止并进确认页</div>
+      <div class="shutterRowC">
+        <div class="modeC dis"><i>⚡︎</i><em>快拍</em></div>
+        <div class="shutterC" style="border-color:#e0342b"></div>
+        <div class="modeC dis"><i>⏺</i><em>录像</em></div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+  <div class="vwrap">
+    <div class="vlabel"><b>快门禁用（必填未填）</b></div>
+    <div class="phone" style="height:700px">
+      <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
+      <div class="cam"><div class="crowd" style="opacity:.12"></div></div>
+      <div class="topC">
+        <div class="fieldRow">
+          <div class="f empty" style="border-color:rgba(255,69,58,.5)"><em>检查项（必填）</em><b style="color:#ff8d84">点击填写后才能拍摄</b><span class="chev">›</span></div>
+        </div>
+      </div>
+      <div class="callout" style="left:10px;top:210px">必填开关打开时：快门/快拍/录像<b>三键一起禁用</b>（不是只灰快门），并直接把原因写在卡上</div>
+      <div class="shutterRowC">
+        <div class="modeC dis"><i>⚡︎</i><em>快拍</em></div>
+        <div class="shutterC dis"></div>
+        <div class="modeC dis"><i>⏺</i><em>录像</em></div>
       </div>
       <div class="homebar"></div>
     </div>
   </div>
 </div>
 
-<!-- ③ 所见即所得 -->
-<div class="sec">③ 所见即所得 · 机制与演示</div>
-<div class="note"><b>为什么现在会「看到的不一样」</b>：取景器预览按屏幕尺寸排版、成图按原图宽度排版，是<b>两套换算</b>。<br><b>改法</b>：预览不再自己排——成图渲染函数先跑一遍拿到<b>每个元素的归一化坐标（0–1）</b>，预览层只按屏幕宽缩放绘制。同一函数、同一字段解析、同一行宽断行规则 → 像素级同源。横竖屏切换时按<b>成图方向</b>（设备方向决定画幅）重跑一遍渲染，位置自然跟随。</div>
+<!-- ④ 所见即所得 -->
+<div class="sec" id="s4">④ 所见即所得 · 数据流</div>
+<div class="note">预览不再自己排版：<b>成图渲染函数先跑</b>，产出每个元素的归一化坐标（0–1），预览层只按屏宽缩放绘制。同一函数、同一字段解析、同一断行 → 逐像素同源；横竖屏按成图方向重跑。</div>
+<div class="flow">
+  <div class="step"><em>字段合成</em><p>检查项 / 工程 / 定位 / 天气 / 时间（TimeSync.now）→ [WatermarkField]</p></div>
+  <div class="arrow">→</div>
+  <div class="step"><em>成图渲染（同一函数）</em><p>WatermarkRenderer.render<br>→ 像素 + 每元素归一化坐标 (0–1)</p></div>
+  <div class="arrow">→</div>
+  <div class="step"><em>预览缩放绘制</em><p>坐标 × 屏宽 → 取景器叠层<br>（预览零排版逻辑，只做映射）</p></div>
+  <div class="arrow">→</div>
+  <div class="step"><em>确认页复渲</em><p>改栏目/检查项后同函数重跑<br>「确认时看到 = 落盘那一版」</p></div>
+</div>
 <div class="row">
   <div class="vwrap">
     <div class="vlabel"><b>取景器所见</b></div>
@@ -247,15 +387,16 @@ h1{font-size:22px;margin-bottom:6px}
   </div>
 </div>
 
-<!-- ④ 图库 B -->
-<div class="sec">④ 图库 · 工作台式（方案 B 终稿）</div>
-<div class="note">统计条（今日 / 待归档 / 隐患）+ 九栏目 chips 常驻 + 按天分组网格；筛选点一下即过滤，不用进菜单。</div>
+<!-- ⑤ 图库 -->
+<div class="sec" id="s5">⑤ 图库 · 工作台式（含待归档提示 / 多选批量态）</div>
+<div class="note">补两个状态：<b>待归档橙色提示条</b>（点「去归档」直达）与<b>多选批量态</b>（网格长按进入：橙圈勾选 + 底部批量栏，工具与台账多选一致）。缩略图角标带时间。</div>
 <div class="row">
   <div class="phone">
     <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
     <div class="lib">
       <div class="libtop">
         <div class="t">台账</div>
+        <div class="pendingbar">📦 <span><b>3 张待归档</b> · 拍了还没确认</span><span class="go">去归档 ›</span></div>
         <div class="stat">
           <div class="s"><em>今日</em><b>12</b></div>
           <div class="s"><em>待归档</em><b style="color:var(--orange)">3</b></div>
@@ -265,26 +406,47 @@ h1{font-size:22px;margin-bottom:6px}
       </div>
       <div class="grid">
         <div class="dayhead">今天 · 12月15日（12 张）</div>
-        <div class="g2"></div><div></div><div class="haz"></div><div></div><div class="g3"></div><div></div>
-        <div></div><div class="g2"></div><div></div>
+        <div class="g2"><em>10:43</em></div><div><em>10:31</em></div><div class="haz"><em>10:12</em></div><div><em>09:58</em></div><div class="g3"><em>09:40</em></div><div><em>09:21</em></div>
         <div class="dayhead">昨天 · 12月14日（7 张）</div>
-        <div></div><div class="g3"></div><div></div><div class="g2"></div>
+        <div><em>16:20</em></div><div class="g3"><em>15:07</em></div><div><em>14:45</em></div><div class="g2"><em>14:02</em></div>
       </div>
       <div class="tabbar">
-        <div class="tb on"><i>⌾</i>拍照</div>
-        <div class="tb"><i>▤</i>台账</div>
-        <div class="tb"><i>▦</i>相簿</div>
-        <div class="tb"><i>⌕</i>搜索</div>
-        <div class="tb"><i>⚙</i>设置</div>
+        <div class="tb on"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="9"/></svg>拍照</div>
+        <div class="tb"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 4v5"/></svg>台账</div>
+        <div class="tb"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>相簿</div>
+        <div class="tb"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.8-4.8"/></svg>搜索</div>
+        <div class="tb"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3.4M12 17.8v3.4M2.8 12h3.4M17.8 12h3.4M5.5 5.5l2.4 2.4M16.1 16.1l2.4 2.4M18.5 5.5l-2.4 2.4M7.9 16.1l-2.4 2.4"/></svg>设置</div>
       </div>
     </div>
     <div class="homebar"></div>
   </div>
+
+  <div class="vwrap">
+    <div class="vlabel"><b>多选批量态（网格长按进入）</b></div>
+    <div class="phone">
+      <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
+      <div class="lib">
+        <div class="libtop">
+          <div class="t" style="font-size:19px">已选 3 条</div>
+          <div class="chips" style="padding-top:6px"><i>全选</i><i>取消</i></div>
+        </div>
+        <div class="grid">
+          <div class="g2"><span class="chk on">✓</span><em>10:43</em></div><div><span class="chk on">✓</span><em>10:31</em></div><div class="haz"><span class="chk on">✓</span><em>10:12</em></div>
+          <div><span class="chk"></span><em>09:58</em></div><div class="g3"><span class="chk"></span><em>09:40</em></div><div><span class="chk"></span><em>09:21</em></div>
+          <div><span class="chk"></span><em>16:20</em></div><div class="g3"><span class="chk"></span><em>15:07</em></div>
+        </div>
+        <div class="batchbar">
+          <i>↥ 分享</i><i>⬇︎ 存相册</i><i>🗂 ZIP</i><i>📁 移动</i><i style="color:var(--danger)">🗑</i>
+        </div>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
 </div>
 
-<!-- ⑤ 详情 B + 手势 -->
-<div class="sec">⑤ 详情 · 信息面板式（方案 B 终稿）+ iPhone 图库手感</div>
-<div class="note">上 62% 大图 + 下 38% 常驻信息卡（七项一眼读全）。<b>手感对齐系统图库</b>的交互规格在右侧表格——实现按这张表逐条验收。</div>
+<!-- ⑥ 详情 -->
+<div class="sec" id="s6">⑥ 详情 · 信息面板式 + 图库手感</div>
+<div class="note">信息卡的<b>拖动把手是真功能</b>：往上拖展开全字段（含审计记录），往下拖收起；视频条目同布局（播放器 + 时长徽章）。工具栏换精细图标；<b>重烧图标单独给（♻︎）</b>——它是危险操作要确认，与删除同级视觉。手势规格表在右侧——实现按这张表逐条验收。</div>
 <div class="row">
   <div class="phone det">
     <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
@@ -295,7 +457,7 @@ h1{font-size:22px;margin-bottom:6px}
       <div class="wm" style="right:14px;bottom:20px;opacity:.92;font-size:11px">
         施工中<br>多云 29度 ±5m<br><b>10:43:46</b>
       </div>
-      <div class="callout" style="left:50%;top:58%;transform:translateX(-50%)">双击以点击点为锚放大 2×；放大后左右拖=平移，翻页暂时让路</div>
+      <div class="callout" style="left:50%;top:56%;transform:translateX(-50%)">双击以点击点为锚放大 2.5×；放大后单指=平移（不翻页）</div>
     </div>
     <div class="info">
       <div class="grab"></div>
@@ -306,19 +468,53 @@ h1{font-size:22px;margin-bottom:6px}
       <div class="row"><em>时间</em><b>2026-12-15 10:43:46</b></div>
       <div class="row"><em>拍摄人 / 天气</em><b>王工 · 多云 29度</b></div>
     </div>
-    <div class="tools"><i>↥</i><i>⬇︎</i><i>✎</i><i>♻︎</i><i>🗑</i></div>
+    <div class="tools">
+      <svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16v4zM13 7l4 4"/></svg>
+      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3M20 5v6h-6"/></svg>
+      <svg class="bad" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13"/></svg>
+    </div>
     <div class="homebar"></div>
   </div>
 
+  <div class="vwrap">
+    <div class="vlabel"><b>视频条目（同布局）</b></div>
+    <div class="phone det" style="height:700px">
+      <div class="notch"></div><div class="statusbar" style="color:#fff"><span>9:41</span><span>▮▮ 5G ▮</span></div>
+      <div class="detimg">
+        <div class="back">‹ 图库</div>
+        <div class="counter">5 / 12</div>
+        <div class="play">▶</div>
+        <div class="dur">01:24</div>
+      </div>
+      <div class="info">
+        <div class="grab"></div>
+        <div class="row"><em>栏目</em><b class="cat">整改后</b></div>
+        <div class="row"><em>检查项</em><b>临边防护栏杆复检</b></div>
+        <div class="row"><em>位置</em><b>118.081748, 24.792554 ±5m</b></div>
+        <div class="row"><em>时间</em><b>2026-12-15 11:02:33</b></div>
+      </div>
+      <div class="tools">
+        <svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19h14"/></svg>
+        <svg viewBox="0 0 24 24"><path d="M4 20h4l10-10-4-4L4 16v4zM13 7l4 4"/></svg>
+        <svg class="bad" viewBox="0 0 24 24"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 13h10l1-13"/></svg>
+      </div>
+      <div class="homebar"></div>
+    </div>
+  </div>
+
   <div class="gest">
-    <div style="font-weight:800;color:#fff;font-size:14px;margin-bottom:8px">手势规格（对齐系统图库）</div>
+    <div style="font-weight:800;color:#fff;font-size:14px;margin-bottom:8px">手势规格（对齐系统图库，逐条验收）</div>
     <div class="g"><i>捏合</i><span>以双指中点为锚缩放，1×–8×；松手后小于 1× 自动回弹</span></div>
-    <div class="g"><i>双击</i><span>1× ↔ 2.5× 切换，动画以<b>点击点</b>为锚（不是画面中心）</span></div>
-    <div class="g"><i>放大后单指</i><span>单指拖动 = 平移看图（带边缘回弹），此时<b>不翻页</b></span></div>
-    <div class="g"><i>1× 单指横拖</i><span>横向 = 翻到上一张/下一张（带邻页预览与弹簧阻尼）</span></div>
-    <div class="g"><i>下拉</i><span>大图下拉 = 关闭（背景随手指渐黑渐透，松手过阈值才关）</span></div>
-    <div class="g"><i>翻页位置</i><span>翻页后计数（3/12）与信息卡<b>即时跟着换</b>，无闪烁</span></div>
-    <div class="g"><i>滚动惯性</i><span>网格惯性滚动 + 到头回弹（UIScrollView 同参）</span></div>
+    <div class="g"><i>双击</i><span>1× ↔ 2.5× 切换，动画以<b>点击点</b>为锚</span></div>
+    <div class="g"><i>放大后单指</i><span>单指拖动 = 平移（边缘回弹），此时<b>不翻页</b></span></div>
+    <div class="g"><i>1× 横拖</i><span>翻页（邻页预览 + 弹簧阻尼）</span></div>
+    <div class="g"><i>下拉</i><span>关闭，背景随手渐黑渐透，过阈值才关</span></div>
+    <div class="g"><i>翻页</i><span>计数与信息卡即时跟随，无闪烁</span></div>
+    <div class="g"><i>信息卡</i><span>把手拖动调高度；往上拖展开审计记录</span></div>
+    <div class="g"><i>滚动</i><span>网格惯性 + 到头回弹（UIScrollView 同参）</span></div>
   </div>
 </div>
 
