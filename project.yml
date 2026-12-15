@@ -71,6 +71,7 @@ targets:
       - path: App/Camera/CameraSession.swift
       - path: App/Camera/CameraPreview.swift
       - path: App/Camera/CameraLaunchCoordinator.swift
+      - path: App/Camera/AssetWriterRecorder.swift
       - path: Shared
     dependencies:
       - package: CSCore

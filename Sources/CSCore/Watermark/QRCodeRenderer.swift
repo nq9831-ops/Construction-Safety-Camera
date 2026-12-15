@@ -58,4 +58,18 @@ public enum QRCodeRenderer {
         let x = size.width - inset - side
         return CGRect(x: x, y: y, width: side, height: side)
     }
+
+    /// 定位小地图的落点：与二维码同高、左侧相邻——两者都是「位置」证据，视觉成组。
+    /// 剩余宽度放不下（小画幅）时返回 `nil`，调用方跳过绘制。
+    public static func miniMapFrame(
+        inCanvasOf size: CGSize,
+        watermarkPosition: WatermarkLayout.Position,
+        inset: CGFloat
+    ) -> CGRect? {
+        let qr = frame(inCanvasOf: size, watermarkPosition: watermarkPosition, inset: inset)
+        let gap = max(8, qr.width * 0.06)
+        let x = qr.minX - gap - qr.width
+        guard x >= inset else { return nil }
+        return CGRect(x: x, y: qr.minY, width: qr.width, height: qr.height)
+    }
 }

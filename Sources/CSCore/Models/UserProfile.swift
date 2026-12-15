@@ -46,6 +46,10 @@ public final class UserProfile {
     /// 打开后断网时该字段自动隐藏（不走占位文案）。
     public var weatherEnabled: Bool = false
 
+    /// 是否在水印上叠加定位小地图（联网拉 OSM 瓦片）。默认关：全项目第二个联网项。
+    /// 拉不到时水印自动没有地图（与天气同一降级纪律）。
+    public var mapTileEnabled: Bool = false
+
     /// 快拍模式：跳过确认页，快门直接归档。
     /// 现场连拍时逐张确认太慢；快拍后在台账批量补录栏目与检查项。
     public var quickCaptureEnabled: Bool = false
@@ -75,6 +79,7 @@ public final class UserProfile {
         itemNameRequired: Bool = false,
         weatherEnabled: Bool = false,
         icloudSyncEnabled: Bool = false,
+        mapTileEnabled: Bool = false,
         quickCaptureEnabled: Bool = false,
         video4KEnabled: Bool = false,
         micMuted: Bool = false
@@ -88,6 +93,7 @@ public final class UserProfile {
         self.itemNameRequired = itemNameRequired
         self.weatherEnabled = weatherEnabled
         self.icloudSyncEnabled = icloudSyncEnabled
+        self.mapTileEnabled = mapTileEnabled
         self.quickCaptureEnabled = quickCaptureEnabled
         self.video4KEnabled = video4KEnabled
         self.micMuted = micMuted

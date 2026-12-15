@@ -22,7 +22,8 @@ public enum WatermarkRenderer {
         image: CGImage,
         fields: [WatermarkField],
         layout: WatermarkLayout,
-        qrPayload: String? = nil
+        qrPayload: String? = nil,
+        mapTile: CGImage? = nil
     ) -> CGImage {
         let canvasWidth = image.width
         let canvasHeight = image.height
@@ -128,6 +129,50 @@ public enum WatermarkRenderer {
             // 最近邻放大，保住模块边缘的锐利度。
             context.interpolationQuality = .none
             context.draw(code, in: frame)
+        }
+
+        // 6) 定位小地图：贴在二维码左侧（同属「位置」证据，视觉成组）。
+        //    没有瓦片（离线/未开启）或小画幅放不下时跳过——与二维码同一降级纪律。
+        if let mapTile, mapTile.width > 0, mapTile.height > 0,
+           let mapFrame = QRCodeRenderer.miniMapFrame(
+                inCanvasOf: CGSize(width: width, height: height),
+                watermarkPosition: layout.position,
+                inset: inset
+           ) {
+            let radius = min(WatermarkLayout.cornerRadius, mapFrame.width / 2)
+            context.saveGState()
+            context.addPath(CGPath(
+                roundedRect: mapFrame,
+                cornerWidth: radius,
+                cornerHeight: radius,
+                transform: nil
+            ))
+            context.clip()
+            context.interpolationQuality = .high
+            // cover 模式：等比放大到盖住目标框，居中裁掉多余。
+            let scale = max(
+                mapFrame.width / CGFloat(mapTile.width),
+                mapFrame.height / CGFloat(mapTile.height)
+            )
+            let drawWidth = CGFloat(mapTile.width) * scale
+            let drawHeight = CGFloat(mapTile.height) * scale
+            context.draw(mapTile, in: CGRect(
+                x: mapFrame.midX - drawWidth / 2,
+                y: mapFrame.midY - drawHeight / 2,
+                width: drawWidth,
+                height: drawHeight
+            ))
+            context.restoreGState()
+            // 细白边勾出边界：瓦片底图多浅色，直接贴在亮照片上会融掉。
+            context.setStrokeColor(CGColor(srgbRed: 1, green: 1, blue: 1, alpha: 0.9))
+            context.setLineWidth(max(1, width * 0.002))
+            context.addPath(CGPath(
+                roundedRect: mapFrame,
+                cornerWidth: radius,
+                cornerHeight: radius,
+                transform: nil
+            ))
+            context.strokePath()
         }
 
         return context.makeImage() ?? image

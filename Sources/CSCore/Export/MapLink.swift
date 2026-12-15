@@ -21,6 +21,21 @@ public enum MapLink {
         return URL(string: "maps://?ll=\(lat),\(lng)&q=\(encodedLabel)")
     }
 
+    /// Slippy map 瓦片号（OSM 约定）：经度均分、纬度按墨卡托。
+    /// 返回 `nil` = 坐标非法（NaN/越界）或 zoom 不在 0…19。
+    public static func tileXY(lat: Double, lng: Double, zoom: Int) -> (x: Int, y: Int)? {
+        guard zoom >= 0, zoom <= 19,
+              lat.isFinite, lng.isFinite,
+              (-90.0...90.0).contains(lat), (-180.0...180.0).contains(lng) else { return nil }
+        let n = pow(2.0, Double(zoom))
+        let x = Int(floor((lng + 180) / 360 * n))
+        let latRad = lat * .pi / 180
+        let y = Int(floor((1 - log(tan(latRad) + 1 / cos(latRad)) / .pi) / 2 * n))
+        let maxIndex = Int(n) - 1
+        guard x >= 0, x <= maxIndex, y >= 0, y <= maxIndex else { return nil }
+        return (x, y)
+    }
+
     /// label 的百分号编码白名单（RFC 3986 unreserved）。
     private static let labelAllowed: CharacterSet = {
         var allowed = CharacterSet.alphanumerics

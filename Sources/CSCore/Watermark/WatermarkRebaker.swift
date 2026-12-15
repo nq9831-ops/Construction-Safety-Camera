@@ -71,11 +71,14 @@ public struct WatermarkRebaker {
         // 重烧的调用方常常只传默认 layout，这里必须自己按画幅放大。
         let scaledLayout = layout.scaledForImageWidth(CGFloat(image.width))
         // 重烧也要带二维码：不带的话重烧会把初版的防伪码抹掉。
+        // 重烧同样还原小地图：tile 是拍摄时刻的快照（存 `Capture.mapTileData`），
+        // 不依赖重烧现场还有网。
         let rendered = WatermarkRenderer.render(
             image: image,
             fields: fields,
             layout: scaledLayout,
-            qrPayload: photo.originalHash
+            qrPayload: photo.originalHash,
+            mapTile: capture.mapTileData.flatMap { ImageDecoder.decode($0) }
         )
 
         guard let jpeg = try? thumbnails.fullSizeJPEGData(from: rendered) else {

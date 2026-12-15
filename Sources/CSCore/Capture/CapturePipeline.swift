@@ -31,6 +31,8 @@ public struct CaptureInput: Sendable {
     public var weatherText: String?
     /// 拍摄时水平定位精度（米）。进 `Capture.locationAccuracy`，重烧时还原。
     public var locationAccuracy: Double?
+    /// 定位小地图瓦片（PNG 字节）。烧进水印后随记录落库，重烧还原。
+    public var mapTile: Data?
     public var photoRole: PhotoRole
     /// 水印字段，按绘制顺序。
     public var watermarkFields: [WatermarkField]
@@ -56,6 +58,7 @@ public struct CaptureInput: Sendable {
         heading: Double? = nil,
         weatherText: String? = nil,
         locationAccuracy: Double? = nil,
+        mapTile: Data? = nil,
         photoRole: PhotoRole = .cover,
         watermarkFields: [WatermarkField],
         watermarkLayout: WatermarkLayout = WatermarkLayout(),
@@ -78,6 +81,7 @@ public struct CaptureInput: Sendable {
         self.heading = heading
         self.weatherText = weatherText
         self.locationAccuracy = locationAccuracy
+        self.mapTile = mapTile
         self.photoRole = photoRole
         self.watermarkFields = watermarkFields
         self.watermarkLayout = watermarkLayout
@@ -154,11 +158,14 @@ public struct CapturePipeline {
         // 真机上就是一条糊线。渲染器刻意不做隐式缩放，所以在这里显式换算。
         let scaledLayout = input.watermarkLayout.scaledForImageWidth(CGFloat(image.width))
         // 防伪二维码：内容就是原图哈希——拿到成图的人可以扫码复算，验证底片未被改过。
+        // 小地图瓦片转位图；转不开（坏 PNG）按「没有」处理，不阻断入库。
+        let mapTileImage = input.mapTile.flatMap { ImageDecoder.decode($0) }
         let rendered = WatermarkRenderer.render(
             image: image,
             fields: input.watermarkFields,
             layout: scaledLayout,
-            qrPayload: hash
+            qrPayload: hash,
+            mapTile: mapTileImage
         )
         guard let watermarkedData = try? thumbnails.fullSizeJPEGData(from: rendered) else {
             throw CapturePipelineError.encodeFailed
@@ -194,6 +201,7 @@ public struct CapturePipeline {
             heading: input.heading,
             weatherText: input.weatherText,
             locationAccuracy: input.locationAccuracy,
+            mapTileData: input.mapTile,
             isArchived: input.isArchived
         )
         let photo = Photo(

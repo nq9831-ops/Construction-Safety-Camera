@@ -55,6 +55,12 @@ public final class Capture {
     /// 但 nil 能让我们在「为什么没有这一行」上区分「没开」与「没网」。
     public var weatherText: String?
 
+    /// 定位小地图瓦片的 PNG 字节（拍摄点 z=16 瓦片，OSM）。`nil` = 未开启或没拉到。
+    ///
+    /// 拍摄时落库、重烧时从这里还原——与 `locationAccuracy` 同一「拍摄时刻快照」语义，
+    /// 不依赖重烧现场还有网。
+    public var mapTileData: Data?
+
     /// 进「最近删除」的时刻。`nil` 表示正常可见。
     ///
     /// 软删除而非直接物理删除：工地上误删一张取证照的代价很高（现场往往已经
@@ -95,6 +101,7 @@ public final class Capture {
         heading: Double? = nil,
         weatherText: String? = nil,
         locationAccuracy: Double? = nil,
+        mapTileData: Data? = nil,
         deletedAt: Date? = nil,
         isArchived: Bool = true
     ) {
@@ -115,6 +122,7 @@ public final class Capture {
         self.heading = heading
         self.weatherText = weatherText
         self.locationAccuracy = locationAccuracy
+        self.mapTileData = mapTileData
         self.deletedAt = deletedAt
         self.isArchived = isArchived
     }
