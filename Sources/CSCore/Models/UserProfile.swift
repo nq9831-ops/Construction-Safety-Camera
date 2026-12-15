@@ -46,6 +46,14 @@ public final class UserProfile {
     /// 打开后断网时该字段自动隐藏（不走占位文案）。
     public var weatherEnabled: Bool = false
 
+    /// 是否开启 iCloud 同步（密文 + 密钥）。
+    ///
+    /// 默认 `false`。**这是本项目唯一会削弱现有安全边界的开关**：
+    /// 开启后主密钥改用 `kSecAttrSynchronizable` 存进 iCloud 钥匙串，
+    /// 换机能继续解密旧照片（用户明确选择）。
+    /// 关闭时必须把密钥迁回 `ThisDeviceOnly`（`KeychainKeyStore.migrate`）。
+    public var icloudSyncEnabled: Bool = false
+
     public init(
         id: String = UserProfile.singletonId,
         inspectorName: String = "",
@@ -54,7 +62,8 @@ public final class UserProfile {
         watermarkFieldKeys: [String]? = nil,
         watermarkStyleJSON: String? = nil,
         itemNameRequired: Bool = false,
-        weatherEnabled: Bool = false
+        weatherEnabled: Bool = false,
+        icloudSyncEnabled: Bool = false
     ) {
         self.id = id
         self.inspectorName = inspectorName
@@ -64,5 +73,6 @@ public final class UserProfile {
         self.watermarkStyleJSON = watermarkStyleJSON
         self.itemNameRequired = itemNameRequired
         self.weatherEnabled = weatherEnabled
+        self.icloudSyncEnabled = icloudSyncEnabled
     }
 }
