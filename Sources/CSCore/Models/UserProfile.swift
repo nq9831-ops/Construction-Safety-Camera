@@ -34,13 +34,20 @@ public final class UserProfile {
     /// `nil` = 从未调过样式，全部默认（存量用户行为不变）。
     public var watermarkStyleJSON: String?
 
+    /// 拍摄前是否必须填写「检查项」。
+    ///
+    /// 默认 `false`：现场常常「先拍下来再补说明」，把快门卡在必填项上会错过时机。
+    /// 打开后快门在检查项为空时禁用（`CameraScreen.canCapture` 读这个值）。
+    public var itemNameRequired: Bool = false
+
     public init(
         id: String = UserProfile.singletonId,
         inspectorName: String = "",
         faceIdEnabled: Bool = false,
         defaultProjectId: String? = nil,
         watermarkFieldKeys: [String]? = nil,
-        watermarkStyleJSON: String? = nil
+        watermarkStyleJSON: String? = nil,
+        itemNameRequired: Bool = false
     ) {
         self.id = id
         self.inspectorName = inspectorName
@@ -48,5 +55,6 @@ public final class UserProfile {
         self.defaultProjectId = defaultProjectId
         self.watermarkFieldKeys = watermarkFieldKeys
         self.watermarkStyleJSON = watermarkStyleJSON
+        self.itemNameRequired = itemNameRequired
     }
 }
