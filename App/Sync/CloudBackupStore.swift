@@ -375,7 +375,7 @@ final class CloudBackupStore: ObservableObject {
                 let base = transferred
                 let size = Int64(entry.byteCount)
                 activeFileBase = base
-                try await provider.upload(data: cipher, to: entry.path) { [weak self] fraction in
+                try await provider.upload(data: cipher, to: "files/" + entry.path) { [weak self] fraction in
                     let withinFile = Int64(Double(size) * min(max(fraction, 0), 1))
                     Task { @MainActor [weak self] in
                         self?.bumpFileProgress(base: base, withinFile: withinFile)
