@@ -20,26 +20,34 @@ targets:
   ConstructionSafetyCamera:
     type: application
     platform: iOS
-    # 前端（App/）与扩展（Extension/ ControlWidget/ Shared/ UITests/）已全部删除。
-    # 重写前端时在此填 sources（如 `- path: App`）并恢复扩展 target。
-    sources: []
+    sources:
+      - path: App
+      # CaptureIntent 必须同时编进主 App / 拍摄扩展 / 控件三个 target（见 Shared/CaptureIntent.swift）
+      - path: Shared
     dependencies:
       - package: CSCore
         product: CSCore
+      - target: SecureCapture
+        embed: true
+      - target: CaptureControl
+        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera
         DEVELOPMENT_TEAM: H4FTZZFAAH
         CODE_SIGN_STYLE: Automatic
-        CURRENT_PROJECT_VERSION: "1"
+        # 构建号随每次真机推送递增：设置页「版本」里能一眼区分装的是不是新包。
+        CURRENT_PROJECT_VERSION: "3"
         MARKETING_VERSION: "0.1.0"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: 安全影像
+        INFOPLIST_KEY_CFBundleDisplayName: 施工相机·安全员
+        # 图标源：App/Resources/Assets.xcassets（由 Scripts/render-app-icon.swift 栅格化）
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_KEY_NSCameraUsageDescription: 用于拍摄施工安全巡检照片，只允许现场实拍。例如，在工地现场拍下带时间地点水印的巡检记录。
         INFOPLIST_KEY_NSMicrophoneUsageDescription: 用于录制巡检视频时的现场声音。例如，录制隐患整改过程时同步收录现场说明。
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: 用于在照片水印中记录拍摄地点。例如，拍摄时自动写入当前坐标与地址，供事后核对拍摄位置。
         INFOPLIST_KEY_NSFaceIDUsageDescription: 用于启动时验证身份，保护本地取证数据。例如，冷启动时需面容或设备密码才能查看台账。
-        INFOPLIST_KEY_NSMotionUsageDescription: 用于水平仪姿态识别。例如，取景时判断手机倾斜角度，在画面上叠加水平辅助线。
+        INFOPLIST_KEY_NSMotionUsageDescription: 用于水平仪姿态识别与横拍检测。例如，取景时判断手机倾斜角度叠加水平辅助线，横持手机时自动切换为横屏取景。
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
         INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: 用于把巡检照片存入系统相册，便于转交与归档。例如，把带水印的隐患照片存到相册后发给监理。
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
@@ -49,10 +57,128 @@ targets:
         TARGETED_DEVICE_FAMILY: "1"
         SUPPORTS_MACCATALYST: NO
 
+  # 锁屏 / 相机键直启的取证扩展。
+  #
+  # 部署目标单独设为 18.0：LockedCameraCapture 框架自 iOS 18.0 起提供。
+  # 主 App 保持 17.0——iOS 17 设备上系统不会加载本扩展。
+  #
+  # 相机管线（App/Camera/ 下三个文件）与主 App 共用同一份源码：扩展里的取景、
+  # 对焦、拍照与主 App 完全一致，避免两套实现各自漂移。
+  SecureCapture:
+    type: extensionkit-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: Extension
+      - path: Shared
+      - path: App/Camera/CameraSession.swift
+      - path: App/Camera/CameraPreview.swift
+      - path: App/Camera/AssetWriterRecorder.swift
+      # 设计令牌与主 App 同一份，扩展的快门 / 配色才不会各写一套数值。
+      - path: App/DesignSystem/SwiftUITokens.swift
+    dependencies:
+      - package: CSCore
+        product: CSCore
+    info:
+      path: Extension/Info.plist
+      properties:
+        CFBundleDisplayName: 施工相机·安全员
+        # ExtensionKit 扩展只认 `EXAppExtensionAttributes`。
+        # 这里**不能**再加 `NSExtension` 字典：那是传统 App Extension 的登记方式，
+        # 两者并存会让系统按传统扩展去注册 `com.apple.securecapture` 这个
+        # （传统体系里并不存在的）extension point，结果就是
+        # 「设置 → 相机 → 相机控制 → 锁屏时的相机访问」里看不到本 App。
+        # Xcode 官方模板（Capture Extension.xctemplate）也只写这一项。
+        EXAppExtensionAttributes:
+          EXExtensionPointIdentifier: com.apple.securecapture
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.SecureCapture
+        DEVELOPMENT_TEAM: H4FTZZFAAH
+        CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.0"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+
+  # 控制中心 / 锁屏 / 操作按钮的可挂载控件。
+  #
+  # 部署目标 18.0：`ControlWidget` 与 `CameraCaptureIntent` 均自 iOS 18.0 起提供。
+  # 主 App 保持 17.0：iOS 17 设备装得上，只是看不到这个控件。
+  CaptureControl:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: ControlWidget
+      - path: Shared
+    info:
+      path: ControlWidget/Info.plist
+      properties:
+        CFBundleDisplayName: 施工相机·安全员
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.CaptureControl
+        DEVELOPMENT_TEAM: H4FTZZFAAH
+        CODE_SIGN_STYLE: Automatic
+        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "0.1.0"
+        GENERATE_INFOPLIST_FILE: NO
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+
+  # 真机 UI 自动化。用 accessibilityIdentifier 驱动，不靠人工点屏幕——
+  # 相机、闪光灯、录像这些在模拟器上根本测不了的能力，只能在真机上验。
+  AppUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    dependencies:
+      - target: ConstructionSafetyCamera
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.UITests
+        DEVELOPMENT_TEAM: H4FTZZFAAH
+        CODE_SIGN_STYLE: Automatic
+        TEST_TARGET_NAME: ConstructionSafetyCamera
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1"
+
+  # App 层单元测试：需要 iOS 运行时的能力（AVFoundation 视频水印合成等）在这里验证。
+  # CSCore 的纯逻辑测试仍在 Tests/CSCoreTests（`swift test`，macOS 即可）。
+  AppTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/AppTests
+    dependencies:
+      - target: ConstructionSafetyCamera
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nq9831.ConstructionSafetyCamera.AppTests
+        DEVELOPMENT_TEAM: H4FTZZFAAH
+        CODE_SIGN_STYLE: Automatic
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/ConstructionSafetyCamera.app/ConstructionSafetyCamera
+        BUNDLE_LOADER: $(TEST_HOST)
+        TARGETED_DEVICE_FAMILY: "1"
+
 schemes:
   ConstructionSafetyCamera:
     build:
       targets:
         ConstructionSafetyCamera: all
+        AppUITests: [test]
+        AppTests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      gatherCoverageData: false
+      targets:
+        - AppUITests
+        - AppTests

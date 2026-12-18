@@ -5,6 +5,12 @@
 .rivet/
 .rivet.md
 
+# 安全扫描插件的本地状态（hook 状态、报告），不入库
+.mimosa/
+
+# 视频代理插件的本地会话状态，不入库
+.video_agent/
+
 # 依赖
 node_modules/
 .pnpm-store/
@@ -44,3 +50,6 @@ Extension/Info.plist
 
 # 官方示例代码索引（460KB，可随时重新抓取，不入库）
 docs/apple/samplecode-index.json
+
+# XcodeGen 生成的控件 Info.plist（配置源在 project.yml）
+ControlWidget/Info.plist
