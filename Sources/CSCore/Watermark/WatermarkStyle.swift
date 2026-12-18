@@ -28,18 +28,26 @@ public struct WatermarkStyle: Sendable, Equatable, Codable {
     /// 水印贴哪一侧。
     public var position: WatermarkLayout.Position
 
+    /// 首行状态大字的自定义文字（如「整改中」「停工」）。
+    ///
+    /// `nil` 或空白 = 沿用默认规则（有工程写「施工中」，没工程写「未命名工程」）。
+    /// 这是 JSON 里的可选键，旧版本存下来的样式串没有它也能正常解码。
+    public var statusTitle: String?
+
     public init(
         fontScale: CGFloat = WatermarkLayout.defaultFontScale,
         textColorHex: String = WatermarkLayout.defaultTextColorHex,
         backdropOpacity: Double = WatermarkLayout.defaultBackdropOpacity,
         extraLines: [String] = [],
-        position: WatermarkLayout.Position = .bottom
+        position: WatermarkLayout.Position = .bottom,
+        statusTitle: String? = nil
     ) {
         self.fontScale = fontScale
         self.textColorHex = textColorHex
         self.backdropOpacity = backdropOpacity
         self.extraLines = extraLines
         self.position = position
+        self.statusTitle = statusTitle
     }
 
     /// 从现成版式里取出样式（保存时用）。
@@ -49,7 +57,8 @@ public struct WatermarkStyle: Sendable, Equatable, Codable {
             textColorHex: layout.textColorHex,
             backdropOpacity: layout.backdropOpacity,
             extraLines: layout.extraLines,
-            position: layout.position
+            position: layout.position,
+            statusTitle: layout.statusTitle
         )
     }
 
@@ -61,6 +70,10 @@ public struct WatermarkStyle: Sendable, Equatable, Codable {
         styled.backdropOpacity = backdropOpacity
         styled.extraLines = extraLines
         styled.position = position
+        // 空白视为未设置，交给调用方的默认状态规则；非空白才覆盖。
+        if let statusTitle, !statusTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            styled.statusTitle = statusTitle
+        }
         return styled
     }
 

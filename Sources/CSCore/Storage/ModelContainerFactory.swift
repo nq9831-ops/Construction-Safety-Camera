@@ -22,6 +22,7 @@ public enum ModelContainerFactory {
         Tag.self,
         AuditLog.self,
         UserProfile.self,
+        ChecklistItem.self,
     ]
 
     /// 构造容器。

@@ -16,7 +16,7 @@ public enum ZipWriter {
         entries: [(name: String, data: Data)],
         timestamp: Date = .now
     ) -> Data {
-        var table = crcTable()
+        let table = crcTable()
         var out = Data()
         var central = Data()
         var count: UInt16 = 0

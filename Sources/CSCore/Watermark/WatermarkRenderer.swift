@@ -38,14 +38,17 @@ public enum WatermarkRenderer {
         // 1) 选行、排序、追加自定义文案，全部交给版式层（单一实现）。
         //    然后按可用高度截断，保证底衬不溢出画面。
         let texts = layout.resolvedLineTexts(for: fields)
+        let statusText = layout.resolvedStatusTitle
+        let statusLineHeight = layout.resolvedStatusLineHeight
+        let statusHeight: CGFloat = statusText == nil ? 0 : statusLineHeight
         let usableHeight = height - inset * 2
         guard lineHeight > 0, usableHeight >= lineHeight else { return image }
-        let maxLines = max(0, Int(usableHeight / lineHeight))
+        let maxLines = max(0, Int((usableHeight - statusHeight) / lineHeight))
         let visibleTexts = Array(texts.prefix(maxLines))
         // 有二维码要画时不算「无内容」——否则只有二维码的图会被整张跳过。
         let trimmedQR = (qrPayload ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         let hasQR = !trimmedQR.isEmpty
-        guard !visibleTexts.isEmpty || hasQR else { return image }
+        guard !visibleTexts.isEmpty || hasQR || statusText != nil else { return image }
 
         let backdropWidth = width - inset * 2
         guard backdropWidth > 0 else { return image }
@@ -65,9 +68,9 @@ public enum WatermarkRenderer {
         context.interpolationQuality = .high
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
 
-        // 3) 底衬：高度 = 行数 × 行高，宽度随画幅自适应。
+        // 3) 底衬：高度 = 状态行高 + 行数 × 行高，宽度随画幅自适应。
         //    只有二维码、没有任何文字行时不画底衬——一个高度为 0 的框没有意义。
-        let blockHeight = CGFloat(visibleTexts.count) * lineHeight
+        let blockHeight = statusHeight + CGFloat(visibleTexts.count) * lineHeight
         let backdropY = layout.position == .top ? (height - inset - blockHeight) : inset
         let backdrop = CGRect(x: inset, y: backdropY, width: backdropWidth, height: blockHeight)
 
@@ -104,13 +107,61 @@ public enum WatermarkRenderer {
             var leading: CGFloat = 0
             _ = CTLineGetTypographicBounds(line, &ascent, &descent, &leading)
 
-            // 槽内垂直居中：第 index 行的槽自上而下排，基线 = 槽中心 - (ascent - descent) / 2。
-            let slotCenterY = backdrop.maxY - (CGFloat(index) + 0.5) * lineHeight
+            // 槽内垂直居中：状态行占最上面的槽，字段行依次往下排。
+            let slotCenterY = backdrop.maxY - statusHeight - (CGFloat(index) + 0.5) * lineHeight
             context.textPosition = CGPoint(
                 x: backdrop.minX + textInset,
                 y: slotCenterY - (ascent - descent) / 2
             )
             CTLineDraw(line, context)
+        }
+
+        // 4.5) 状态大字：块内最上面一行，橙金渐变（#FFD60A→#FF9F0A→#FF6B00）。
+        //      渐变经文字蒙版合成——CoreText 只能单色绘制，灰度蒙版 + 渐变图
+        //      是不引入 UIKit 时的唯一同源画法。
+        if let statusText {
+            let statusFont = makeBoldFont(size: layout.resolvedStatusFontSize)
+            let statusAttributes: [NSAttributedString.Key: Any] = [
+                NSAttributedString.Key(kCTFontAttributeName as String): statusFont,
+            ]
+            let statusLine = makeLine(
+                text: statusText,
+                attributes: statusAttributes,
+                availableWidth: availableTextWidth
+            )
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            var leading: CGFloat = 0
+            let statusWidth = CTLineGetTypographicBounds(statusLine, &ascent, &descent, &leading)
+            let slotCenterY = backdrop.maxY - 0.5 * statusLineHeight
+            let origin = CGPoint(
+                x: backdrop.minX + textInset,
+                y: slotCenterY - (ascent - descent) / 2
+            )
+            let textImage = renderedTextImage(
+                text: statusText,
+                fontAttributes: statusAttributes,
+                width: max(1, CGFloat(statusWidth)),
+                height: max(1, ascent + descent)
+            )
+            if let textImage, let gradient = gradientStatusImage(width: textImage.width, height: textImage.height) {
+                // 文字灰度图（黑底白字）即蒙版：白处显示渐变，黑处透明。
+                if let masked = gradient.masking(textImage) {
+                    context.draw(masked, in: CGRect(
+                        x: origin.x,
+                        y: origin.y,
+                        width: CGFloat(textImage.width),
+                        height: CGFloat(textImage.height)
+                    ))
+                } else {
+                    // 蒙版合成失败退回单色白——状态行丢了颜色但不该整行消失。
+                    context.textPosition = origin
+                    CTLineDraw(statusLine, context)
+                }
+            } else {
+                context.textPosition = origin
+                CTLineDraw(statusLine, context)
+            }
         }
 
         // 5) 防伪二维码：贴在水印块的另一侧角上。
@@ -186,6 +237,86 @@ public enum WatermarkRenderer {
             return systemFont
         }
         return CTFontCreateWithName("PingFang SC" as CFString, size, nil)
+    }
+
+    /// 系统加粗字体（状态大字用）。取不到 bold 变体时退回常规体。
+    private static func makeBoldFont(size: CGFloat) -> CTFont {
+        let base = makeFont(size: size)
+        var traits = CTFontSymbolicTraits()
+        if CTFontGetSymbolicTraits(base).contains(.traitBold) {
+            return base
+        }
+        if let bold = CTFontCreateCopyWithSymbolicTraits(base, size, nil, .traitBold, .traitBold) {
+            traits = CTFontGetSymbolicTraits(bold)
+            if traits.contains(.traitBold) {
+                return bold
+            }
+        }
+        return base
+    }
+
+    /// 把一行 CoreText 文本离屏渲染成黑底白字的灰度图（用作渐变蒙版）。
+    private static func renderedTextImage(
+        text: String,
+        fontAttributes: [NSAttributedString.Key: Any],
+        width: CGFloat,
+        height: CGFloat
+    ) -> CGImage? {
+        let pixelWidth = max(1, Int(width.rounded(.up)))
+        let pixelHeight = max(1, Int(height.rounded(.up)))
+        guard let context = CGContext(
+            data: nil,
+            width: pixelWidth,
+            height: pixelHeight,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(),
+            bitmapInfo: CGImageAlphaInfo.none.rawValue
+        ) else { return nil }
+        // 蒙版语义：白 = 显示。黑底上画白字。
+        context.setFillColor(CGColor(gray: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: pixelWidth, height: pixelHeight))
+        context.textPosition = CGPoint(x: 0, y: 0)
+        let whiteAttributes = fontAttributes.merging(
+            [NSAttributedString.Key(kCTForegroundColorAttributeName as String): CGColor(gray: 1, alpha: 1)]
+        ) { _, new in new }
+        let whiteLine = CTLineCreateWithAttributedString(
+            NSAttributedString(string: text, attributes: whiteAttributes)
+        )
+        CTLineDraw(whiteLine, context)
+        return context.makeImage()
+    }
+
+    /// 横向三停渐变图（#FFD60A → #FF9F0A → #FF6B00），与设计稿「施工中」大字一致。
+    private static func gradientStatusImage(width: Int, height: Int) -> CGImage? {
+        guard width > 0, height > 0,
+              let context = CGContext(
+                data: nil,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+              )
+        else { return nil }
+        let colors = [
+            CGColor(srgbRed: 1, green: 0.839, blue: 0.039, alpha: 1),      // #FFD60A
+            CGColor(srgbRed: 1, green: 0.624, blue: 0.039, alpha: 1),      // #FF9F0A
+            CGColor(srgbRed: 1, green: 0.42, blue: 0, alpha: 1),           // #FF6B00
+        ] as CFArray
+        guard let gradient = CGGradient(
+            colorsSpace: CGColorSpaceCreateDeviceRGB(),
+            colors: colors,
+            locations: [0, 0.45, 1]
+        ) else { return nil }
+        context.drawLinearGradient(
+            gradient,
+            start: .zero,
+            end: CGPoint(x: width, y: 0),
+            options: []
+        )
+        return context.makeImage()
     }
 
     /// 建一行文本；超宽时用省略号截断，保证长文案不越界、不崩。

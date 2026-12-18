@@ -6,16 +6,17 @@ import SwiftData
 final class ModelContainerFactoryTests: XCTestCase {
 
     /// Schema 列表必须覆盖全部实体，不能漏。
-    func testSchemaCoversAllElevenModels() {
+    func testSchemaCoversAllTwelveModels() {
         let names = Set(ModelContainerFactory.schemaModels.map { String(describing: $0) })
         XCTAssertEqual(names, [
             "Project", "Site", "Category", "Template", "WatermarkRule",
             "Capture", "Photo", "FileAsset", "Tag", "AuditLog", "UserProfile",
+            "ChecklistItem",
         ])
-        XCTAssertEqual(ModelContainerFactory.schemaModels.count, 11, "实体数与 Schema 列表长度必须一致")
+        XCTAssertEqual(ModelContainerFactory.schemaModels.count, 12, "实体数与 Schema 列表长度必须一致")
     }
 
-    /// 容器能构造，且十一个实体都能在其中落库取回——验证 Schema 没有漏项。
+    /// 容器能构造，且十二个实体都能在其中落库取回——验证 Schema 没有漏项。
     func testContainerCanPersistEveryEntity() throws {
         let container = try ModelContainerFactory.makeContainer(isStoredInMemoryOnly: true)
         let context = ModelContext(container)
@@ -35,11 +36,15 @@ final class ModelContainerFactoryTests: XCTestCase {
         let tag = Tag(name: "临边防护")
         let log = AuditLog(action: .move, field: "projectId", fromValue: "p1", toValue: "p2")
         let profile = UserProfile(inspectorName: "张三")
+        let checklistItem = ChecklistItem(
+            name: "临边洞口防护", categoryId: BuiltInCategory.dailyPatrol.rawValue, isBuiltIn: true, sortOrder: 1
+        )
 
         for model in [project] as [any PersistentModel] { context.insert(model) }
         context.insert(site); context.insert(category); context.insert(template)
         context.insert(rule); context.insert(capture); context.insert(photo)
         context.insert(asset); context.insert(tag); context.insert(log); context.insert(profile)
+        context.insert(checklistItem)
         try context.save()
 
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Project>()), 1)
@@ -53,6 +58,7 @@ final class ModelContainerFactoryTests: XCTestCase {
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<Tag>()), 1)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<AuditLog>()), 1)
         XCTAssertEqual(try context.fetchCount(FetchDescriptor<UserProfile>()), 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<ChecklistItem>()), 1)
     }
 
     /// UserProfile 不得存工程名（架构已改为 Project/Site 实体）。

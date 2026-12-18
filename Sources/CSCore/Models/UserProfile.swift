@@ -1,6 +1,28 @@
 import Foundation
 import SwiftData
 
+/// 界面主题偏好。
+///
+/// 存的是用户显式选择；"跟随系统"表示不干预系统外观，
+/// 由根视图把它翻译成 `preferredColorScheme(nil)`。
+public enum ThemeMode: String, CaseIterable, Sendable {
+    /// 跟随系统外观。
+    case system
+    /// 强制浅色。
+    case light
+    /// 强制深色。
+    case dark
+
+    /// 设置页展示名。
+    public var title: String {
+        switch self {
+        case .system: "跟随系统"
+        case .light: "浅色"
+        case .dark: "深色"
+        }
+    }
+}
+
 /// 用户配置（单例）。
 ///
 /// **不存 `projectName`**：PRD §4.3 原设计是"项目名称来自用户配置的单值字段"，
@@ -68,6 +90,23 @@ public final class UserProfile {
     /// 换机能继续解密旧照片（用户明确选择）。
     /// 关闭时必须把密钥迁回 `ThisDeviceOnly`（`KeychainKeyStore.migrate`）。
     public var icloudSyncEnabled: Bool = false
+
+    /// 界面主题：`ThemeMode` 的原始值（跟随系统 / 浅色 / 深色）。
+    ///
+    /// 存 String 而不是直接存枚举：SwiftData 对自定义 Raw Representable 枚举的
+    /// 持久化就是按 rawValue 走的，显式存字符串让 schema 语义一目了然。
+    /// 默认 `"system"`：新用户跟随系统外观（此前 App 恒为深色，改为可选是有意的行为变化）。
+    public var themeModeRaw: String = ThemeMode.system.rawValue
+
+    /// 是否已看过首次启动的四页使用引导。默认 `false`：新用户首次启动弹出引导；
+    /// 看完或跳过后置 `true`，之后只有设置页「使用引导」能再唤起（只置运行时标志，不回写此列）。
+    public var hasSeenOnboarding: Bool = false
+
+    /// 界面主题的便捷读写入口；非法存量值一律按「跟随系统」兜底。
+    public var themeMode: ThemeMode {
+        get { ThemeMode(rawValue: themeModeRaw) ?? .system }
+        set { themeModeRaw = newValue.rawValue }
+    }
 
     public init(
         id: String = UserProfile.singletonId,

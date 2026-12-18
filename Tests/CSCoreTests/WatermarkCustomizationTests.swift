@@ -268,7 +268,7 @@ final class WatermarkCustomizationTests: XCTestCase {
         XCTAssertEqual(
             WatermarkLayout(backdropOpacity: .nan).resolvedBackdropOpacity,
             WatermarkLayout.defaultBackdropOpacity,
-            "NaN 退回默认 0.6"
+            "NaN 退回默认值"
         )
         XCTAssertEqual(
             WatermarkLayout(backdropOpacity: .infinity).resolvedBackdropOpacity,
@@ -279,16 +279,52 @@ final class WatermarkCustomizationTests: XCTestCase {
         XCTAssertEqual(WatermarkLayout(backdropOpacity: 0).resolvedBackdropOpacity, 0)
     }
 
-    /// 完全透明底衬必须与默认 0.6 渲染结果不同（不崩、也不忽略设置）。
-    func testZeroBackdropOpacityChangesPixels() {
+    /// 出厂默认不画底衬（用户要求 0%）：默认版式与显式 0 逐像素一致。
+    func testDefaultBackdropIsTransparent() {
+        XCTAssertEqual(WatermarkLayout.defaultBackdropOpacity, 0)
+        XCTAssertEqual(WatermarkStyle().backdropOpacity, 0)
         let image = makeImage()
-        let opaque = WatermarkRenderer.render(image: image, fields: fields(), layout: WatermarkLayout())
+        let rendered = WatermarkRenderer.render(image: image, fields: fields(), layout: WatermarkLayout())
+        let explicitZero = WatermarkRenderer.render(
+            image: image,
+            fields: fields(),
+            layout: WatermarkLayout(backdropOpacity: 0)
+        )
+        XCTAssertTrue(pixelsEqual(rendered, explicitZero))
+    }
+
+    /// 底衬滑到非 0 时必须真的画出来（设置不忽略）。
+    func testNonZeroBackdropOpacityChangesPixels() {
+        let image = makeImage()
+        let opaque = WatermarkRenderer.render(
+            image: image,
+            fields: fields(),
+            layout: WatermarkLayout(backdropOpacity: 0.6)
+        )
         let clear = WatermarkRenderer.render(
             image: image,
             fields: fields(),
             layout: WatermarkLayout(backdropOpacity: 0)
         )
         XCTAssertFalse(pixelsEqual(opaque, clear))
+    }
+
+    // MARK: - 状态大字自定义
+
+    func testStatusTitleRoundTripsThroughJSONAndDecodesWithoutKey() throws {
+        let style = WatermarkStyle(statusTitle: "整改中")
+        let json = try XCTUnwrap(style.encodedJSON())
+        XCTAssertEqual(WatermarkStyle.decoded(from: json).statusTitle, "整改中")
+        // 旧版本存下来的样式串没有 statusTitle 键，必须照常解码。
+        XCTAssertNil(WatermarkStyle.decoded(from: #"{"fontScale":1.2}"#).statusTitle)
+    }
+
+    func testStatusTitleOverridesDefaultOnlyWhenNotBlank() {
+        let base = WatermarkLayout(statusTitle: "施工中")
+        XCTAssertEqual(WatermarkStyle(statusTitle: "停工").applied(to: base).statusTitle, "停工")
+        XCTAssertEqual(WatermarkStyle(statusTitle: "  ").applied(to: base).statusTitle, "施工中")
+        XCTAssertEqual(WatermarkStyle().applied(to: base).statusTitle, "施工中")
+        XCTAssertEqual(WatermarkStyle(statusTitle: "停工").applied(to: base).resolvedStatusTitle, "停工")
     }
 
     // MARK: - 持久化（WatermarkStyle ↔ JSON）

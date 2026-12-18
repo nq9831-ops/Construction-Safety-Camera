@@ -111,10 +111,11 @@ final class WatermarkTests: XCTestCase {
 
     func testBottomWatermarkChangesBottomHalf() {
         let source = makeSolidImage()
+        // 本测试验证位置语义；默认底衬已是 0（不画），白字需要底衬才压得住浅色背景。
         let output = WatermarkRenderer.render(
             image: source,
             fields: sampleFields(),
-            layout: WatermarkLayout(position: .bottom)
+            layout: WatermarkLayout(position: .bottom, backdropOpacity: 0.6)
         )
 
         let before = rgbaBytes(source)
@@ -173,7 +174,8 @@ final class WatermarkTests: XCTestCase {
                 WatermarkField(label: "检查项", value: longValue),
                 WatermarkField(label: "备注", value: longValue),
             ],
-            layout: WatermarkLayout(position: .bottom)
+            // 同上：验证超长文本的截断与位置，白字需要底衬才可在浅色图上度量。
+            layout: WatermarkLayout(position: .bottom, backdropOpacity: 0.6)
         )
 
         XCTAssertEqual(output.width, source.width, "超长文本不应改变输出宽度")
@@ -198,12 +200,12 @@ final class WatermarkTests: XCTestCase {
         let topOutput = WatermarkRenderer.render(
             image: source,
             fields: fields,
-            layout: WatermarkLayout(position: .top)
+            layout: WatermarkLayout(position: .top, backdropOpacity: 0.6)
         )
         let bottomOutput = WatermarkRenderer.render(
             image: source,
             fields: fields,
-            layout: WatermarkLayout(position: .bottom)
+            layout: WatermarkLayout(position: .bottom, backdropOpacity: 0.6)
         )
 
         let afterTop = rgbaBytes(topOutput)

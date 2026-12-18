@@ -25,8 +25,11 @@ public struct WatermarkLayout: Sendable, Equatable {
     /// 24pt：成图 ≈ 90pt（2.2%）、屏上等比 ≈ 8.7pt 可读——预览才能走纯等比同源。
     public static let defaultFontSize: CGFloat = 24
 
-    /// 默认底衬不透明度：`watermarkBG` 纯黑 60%（ui-design §2.1）。
-    public static let defaultBackdropOpacity: Double = 0.6
+    /// 默认底衬不透明度：**0（不画底衬）**。
+    ///
+    /// 用户要求出厂状态不带黑色底衬，水印直接压在画面上；需要底衬的用户在
+    /// 「水印样式」里自己拉。「取证强化」模板仍自带 0.78 的实底衬。
+    public static let defaultBackdropOpacity: Double = 0
 
     /// 默认字号倍数：1.0 表示不缩放（存量行为）。
     public static let defaultFontScale: CGFloat = 1.0
@@ -52,7 +55,7 @@ public struct WatermarkLayout: Sendable, Equatable {
     /// 字号，点。<= 0 时按 `defaultFontSize` 兜底。
     public var fontSize: CGFloat
 
-    /// 底衬不透明度，0…1，默认 0.6。
+    /// 底衬不透明度，0…1，默认 0（不画底衬）。
     public var backdropOpacity: Double
 
     /// 字号倍数，相对 `defaultFontSize`。默认 1.0，生效时夹在 `fontScaleRange`。
@@ -67,6 +70,15 @@ public struct WatermarkLayout: Sendable, Equatable {
 
     /// 用户自定义文案行，按顺序追加在字段之后。空行/纯空白行渲染时丢弃。
     public var extraLines: [String]
+
+    /// 首行状态大字（设计稿 v3 的「施工中」橙金渐变行）。
+    ///
+    /// 语义是**现场状态**而不是又一个字段：正常拍摄固定「施工中」，未命名工程时
+    /// 如实降级为「未命名工程」（见设计稿 01 空态）。字号为字段字号 ×2、加粗、
+    /// 横向三停渐变（#FFD60A→#FF9F0A→#FF6B00）。
+    ///
+    /// 默认 `nil` = 不画状态行，渲染输出与未引入该字段之前逐像素一致（存量测试锚点）。
+    public var statusTitle: String?
 
     /// 左右内边距，点。`nil` 表示按画面宽度自适应（宽度的 4%，夹在 12…32 之间）。
     public var horizontalInset: CGFloat?
@@ -93,7 +105,8 @@ public struct WatermarkLayout: Sendable, Equatable {
         fieldOrder: [String]? = nil,
         fontScale: CGFloat = WatermarkLayout.defaultFontScale,
         textColorHex: String = WatermarkLayout.defaultTextColorHex,
-        extraLines: [String] = []
+        extraLines: [String] = [],
+        statusTitle: String? = nil
     ) {
         self.position = position
         self.fontSize = fontSize
@@ -104,6 +117,24 @@ public struct WatermarkLayout: Sendable, Equatable {
         self.fontScale = fontScale
         self.textColorHex = textColorHex
         self.extraLines = extraLines
+        self.statusTitle = statusTitle
+    }
+
+    /// 生效的状态行文本：空白视为未设置。
+    public var resolvedStatusTitle: String? {
+        guard let statusTitle else { return nil }
+        let trimmed = statusTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// 状态行字号：字段字号 ×2（设计稿 26/12.5 ≈ 2 的量级，取整 2 便于预览同源）。
+    public var resolvedStatusFontSize: CGFloat {
+        resolvedFontSize * 2
+    }
+
+    /// 状态行行高（1.25 倍字号，比字段行更紧凑）。
+    public var resolvedStatusLineHeight: CGFloat {
+        resolvedStatusFontSize * 1.25
     }
 
     /// 未乘倍数的字号：显式值优先，<= 0 时按默认字号兜底。
