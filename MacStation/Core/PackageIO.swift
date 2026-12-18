@@ -1,0 +1,211 @@
+import CSCore
+import Foundation
+
+// MARK: - 备份包 IO（全部跑在后台执行器）
+
+/// 备份包的读写操作集合：解封装、解密、复制到本地存储区、按相对路径取媒体字节。
+///
+/// 全部是 `static` 纯函数，不持有可变状态；调用方（`PackageLibraryStore`）
+/// 负责线程编排——这些方法跑在全局并发执行器上，绝不占主线程。
+/// 错误一律折叠成 `PackageImportError`，界面拿到的都是可以直接展示的语义。
+enum PackageIO {
+
+    // MARK: 位置解析
+
+    /// 包内固定文件名（与 App 层 `CloudBackupStore` 的约定一致）。
+    private static let manifestName = "manifest.json"
+    private static let libraryName = "library.enc"
+    private static let keyWrapName = "key.wrap"
+    private static let filesPrefix = "files/"
+
+    /// 校验所选 URL 是备份包文件夹（manifest.json 存在且可解码），返回原 URL。
+    static func validateBackupFolder(_ url: URL) throws -> URL {
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory),
+              isDirectory.boolValue else {
+            throw PackageImportError.notABackupPackage
+        }
+        // 尝试读清单：解析失败给出结构化错误。
+        _ = try readManifest(from: url)
+        return url
+    }
+
+    // MARK: 清单与预览
+
+    /// 读取并解码清单。
+    static func readManifest(from folder: URL) throws -> BackupManifest {
+        let url = folder.appendingPathComponent(manifestName)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw PackageImportError.notABackupPackage
+        }
+        do {
+            let data = try Data(contentsOf: url)
+            return try BackupManifest.decode(from: data)
+        } catch let error as BackupFormatError {
+            throw PackageImportError.malformed(describe(error))
+        } catch {
+            throw PackageImportError.ioFailed("读取 manifest.json 失败：\(error.localizedDescription)")
+        }
+    }
+
+    /// 读预览：清单 + 是否带 key.wrap（决定密码弹窗要拦住用户先输密码）。
+    static func preview(from folder: URL) throws -> PackagePreview {
+        let manifest = try readManifest(from: folder)
+        let hasKeyWrap = FileManager.default.fileExists(
+            atPath: folder.appendingPathComponent(keyWrapName).path
+        )
+        return PackagePreview(manifest: PackageManifestSummary(manifest: manifest), hasKeyWrap: hasKeyWrap)
+    }
+
+    // MARK: 解封装与解密
+
+    /// 用备份密码解出主密钥（PBKDF2 + AES-GCM，全部复用 CSCore `BackupKeyWrapper`）。
+    static func masterKey(from folder: URL, password: String) throws -> Data {
+        let url = folder.appendingPathComponent(keyWrapName)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw PackageImportError.malformed("备份包缺少 key.wrap，无法解密（该包可能未设置备份密码）")
+        }
+        do {
+            let envelopeData = try Data(contentsOf: url)
+            let envelope = try KeyWrapEnvelope.decode(from: envelopeData)
+            return try BackupKeyWrapper.unwrap(envelope, password: password)
+        } catch BackupKeyError.wrongPassword {
+            throw PackageImportError.wrongPassword
+        } catch let error as BackupKeyError {
+            throw PackageImportError.malformed("密钥封装不识别：\(error)")
+        } catch let error as BackupFormatError {
+            throw PackageImportError.malformed(describe(error))
+        } catch {
+            throw PackageImportError.ioFailed("读取 key.wrap 失败：\(error.localizedDescription)")
+        }
+    }
+
+    /// 解密 library.enc 并解码全库快照。主密钥不匹配时给出明确错误。
+    static func loadPayload(from folder: URL, masterKey: Data) throws -> LibraryPayload {
+        let url = folder.appendingPathComponent(libraryName)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            throw PackageImportError.malformed("备份包缺少 library.enc，库快照缺失")
+        }
+        do {
+            let cipher = try Data(contentsOf: url)
+            let crypto = try FileCrypto(keyData: masterKey)
+            let plain = try crypto.decrypt(cipher)
+            return try LibraryPayload.decode(from: plain)
+        } catch let error as BackupFormatError {
+            throw PackageImportError.malformed(describe(error))
+        } catch {
+            // GCM 认证失败 = 密钥不符或密文损坏，如实报告，绝不带病解析。
+            throw PackageImportError.malformed("库快照解密失败（密钥不符或数据损坏）：\(error.localizedDescription)")
+        }
+    }
+
+    // MARK: 本地复制
+
+    /// 把备份包复制进本地存储目录，返回总字节数。`onProgress` 按已完成字节回调（0…total）。
+    ///
+    /// 复制是**整包**的：清单、密钥封装、库快照与全部媒体密文——之后管理台
+    /// 完全依赖本地副本工作，源文件夹移走/移动硬盘拔掉都不影响。
+    static func copyPackage(
+        from source: URL,
+        to destination: URL,
+        onProgress: @escaping @Sendable (Int64, Int64) -> Void
+    ) throws -> Int64 {
+        let fileManager = FileManager.default
+        // 清掉残留（重试导入的幂等前提），再重建目录。
+        try? fileManager.removeItem(at: destination)
+        try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
+
+        // 枚举全部文件并累计总字节，进度才有分母。
+        var entries: [(source: URL, relative: String, bytes: Int64)] = []
+        guard let enumerator = fileManager.enumerator(
+            at: source,
+            includingPropertiesForKeys: [.fileSizeKey, .isDirectoryKey]
+        ) else {
+            throw PackageImportError.ioFailed("无法枚举备份包内容：\(source.lastPathComponent)")
+        }
+        var totalBytes: Int64 = 0
+        for case let item as URL in enumerator {
+            guard let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]) else {
+                continue
+            }
+            if values.isDirectory == true { continue }
+            let relative = item.path.replacingOccurrences(of: source.path + "/", with: "")
+            let bytes = Int64(values.fileSize ?? 0)
+            entries.append((item, relative, bytes))
+            totalBytes += bytes
+        }
+
+        var completed: Int64 = 0
+        for entry in entries {
+            let target = destination.appendingPathComponent(entry.relative)
+            try fileManager.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true
+            )
+            try copyFile(from: entry.source, to: target)
+            completed += entry.bytes
+            onProgress(completed, totalBytes)
+        }
+        return totalBytes
+    }
+
+    /// 单文件复制（原子写临时名 + 替换，避免半截文件）。
+    private static func copyFile(from source: URL, to target: URL) throws {
+        let data = try Data(contentsOf: source)
+        try data.write(to: target, options: .atomic)
+    }
+
+    // MARK: 媒体读取（只读本地副本）
+
+    /// 读取本地副本里某条库内相对路径的媒体字节，并解密为明文。
+    ///
+    /// `relPath` 是库内相对路径（如 `Photos/original/<captureId>.enc`，
+    /// 与 `PhotoDTO.originalPath` 同语义）；本地副本里对应 `files/<relPath>`。
+    static func readMedia(
+        folder: URL,
+        relPath: String,
+        masterKey: Data
+    ) throws -> Data {
+        let fileURL = folder
+            .appendingPathComponent(filesPrefix)
+            .appendingPathComponent(relPath)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            throw PackageImportError.ioFailed("备份包内缺少文件：\(relPath)")
+        }
+        let cipher = try Data(contentsOf: fileURL)
+        let crypto = try FileCrypto(keyData: masterKey)
+        return try crypto.decrypt(cipher)
+    }
+
+    /// 读取密文原样字节（验真站核对「密文哈希 == 清单哈希」用）。
+    static func readMediaCipher(
+        folder: URL,
+        relPath: String
+    ) throws -> Data {
+        let fileURL = folder
+            .appendingPathComponent(filesPrefix)
+            .appendingPathComponent(relPath)
+        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+            throw PackageImportError.ioFailed("备份包内缺少文件：\(relPath)")
+        }
+        return try Data(contentsOf: fileURL)
+    }
+
+    // MARK: 指纹
+
+    /// 导入去重指纹：同一设备同一时刻同一规模的包视为同一个。
+    /// （清单没有内容哈希字段，用元数据组合近似；误判概率可忽略。）
+    static func fingerprint(of summary: PackageManifestSummary) -> String {
+        "\(summary.deviceName)|\(summary.createdAt.timeIntervalSince1970)|\(summary.recordCount)|\(summary.totalBytes)"
+    }
+
+    /// 把 CSCore 的格式错误翻译成一句话（错误链太深时界面不需要细节）。
+    private static func describe(_ error: BackupFormatError) -> String {
+        switch error {
+        case .unsupportedFormatVersion(let v): "清单版本 \(v) 不受支持"
+        case .unsupportedSchemaVersion(let v): "库快照版本 \(v) 不受支持"
+        case .unsupportedKeyWrapVersion(let v): "密钥封装版本 \(v) 不受支持"
+        case .malformed(let detail): detail
+        case .missingFile(let name): "备份包缺少 \(name)"
+        }
+    }
+}
