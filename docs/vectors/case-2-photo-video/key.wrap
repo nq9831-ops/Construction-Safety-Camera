@@ -1,0 +1,7 @@
+{
+  "iterations" : 600000,
+  "kdf" : "PBKDF2-HMAC-SHA256",
+  "salt" : "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+  "version" : 1,
+  "wrapped" : "JTrA2jMgmB4hBGknLRhjXuENY46SLiEz15Xzop9CZV\/GBwoTeiRw8G9f\/YyIfNh0jW7Y2Fvh\/12y7cW6"
+}
