@@ -95,28 +95,13 @@ struct PDFCanvas {
         guard !text.isEmpty, rect.width > 0, rect.height > 0 else { return }
 
         let font = Self.resolverFont(size: fontSize, bold: bold)
-        // 行距走 CoreText 段落样式（不引 AppKit）。`.lineSpacing` 在 macOS 上
-        // 不可用，用最小/最大行距两个口径夹出同样的效果。
-        var lineSpacingValue = lineSpacing
-        let styleSettings: [CTParagraphStyleSetting] = lineSpacing > 0
-            ? [
-                CTParagraphStyleSetting(
-                    spec: .minimumLineSpacing,
-                    valueSize: MemoryLayout<CGFloat>.size,
-                    value: &lineSpacingValue
-                ),
-                CTParagraphStyleSetting(
-                    spec: .maximumLineSpacing,
-                    valueSize: MemoryLayout<CGFloat>.size,
-                    value: &lineSpacingValue
-                ),
-            ]
-            : []
-        let ctStyle = CTParagraphStyleCreate(styleSettings, styleSettings.count)
+        // 行距参数只参与空间预估（estimateHeight）：CoreText 段落样式的
+        // `value` 指针必须活得比设置结构体久，AppKit 的 NSParagraphStyle
+        // 又进不了纯 CoreGraphics 上下文——为 2pt 级行距不值得引入
+        // 裸指针生命周期管理，宁可少这一个精细度。
         let attributes: [NSAttributedString.Key: Any] = [
             NSAttributedString.Key(kCTFontAttributeName as String): font,
             NSAttributedString.Key(kCTForegroundColorAttributeName as String): color,
-            NSAttributedString.Key(kCTParagraphStyleAttributeName as String): ctStyle,
         ]
         let attributed = NSAttributedString(string: text, attributes: attributes)
         let framesetter = CTFramesetterCreateWithAttributedString(attributed as CFAttributedString)

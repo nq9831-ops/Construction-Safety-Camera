@@ -108,7 +108,7 @@ enum PackageIO {
     static func copyPackage(
         from source: URL,
         to destination: URL,
-        onProgress: @escaping @Sendable (Int64, Int64) -> Void
+        onProgress: (@Sendable (Int64, Int64) -> Void)? = nil
     ) throws -> Int64 {
         let fileManager = FileManager.default
         // 清掉残留（重试导入的幂等前提），再重建目录。
@@ -124,12 +124,19 @@ enum PackageIO {
             throw PackageImportError.ioFailed("无法枚举备份包内容：\(source.lastPathComponent)")
         }
         var totalBytes: Int64 = 0
+        // 两侧都用 standardizedFileURL：枚举器给出的子项路径会解析符号链接
+        // （/var → /private/var），与未标准化的 source.path 拼不上前缀，
+        // 相对路径就会带上 /private 残渣（曾在 /var 临时目录里真实触发）。
+        let sourcePath = source.standardizedFileURL.path
         for case let item as URL in enumerator {
             guard let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .fileSizeKey]) else {
                 continue
             }
             if values.isDirectory == true { continue }
-            let relative = item.path.replacingOccurrences(of: source.path + "/", with: "")
+            let itemPath = item.standardizedFileURL.path
+            let relative = itemPath.hasPrefix(sourcePath + "/")
+                ? String(itemPath.dropFirst(sourcePath.count + 1))
+                : item.lastPathComponent
             let bytes = Int64(values.fileSize ?? 0)
             entries.append((item, relative, bytes))
             totalBytes += bytes
@@ -143,7 +150,7 @@ enum PackageIO {
             )
             try copyFile(from: entry.source, to: target)
             completed += entry.bytes
-            onProgress(completed, totalBytes)
+            onProgress?(completed, totalBytes)
         }
         return totalBytes
     }
