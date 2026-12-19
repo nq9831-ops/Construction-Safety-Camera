@@ -157,6 +157,22 @@ public final class Hazard {
 
     public var createdAt: Date = Date.now
 
+    // MARK: 整改回复（批次 B：阶段一二由安全员代记，阶段三分包自报）
+
+    /// 整改回复正文（回复单 = 引用通知单编号 + 逐条完成情况 + 签字，代记口径）。
+    public var rectificationReply: String?
+
+    /// 逐条整改完成情况。落 JSON `[String]` 存 `Data`：轻量迁移对新增可选字段
+    /// 最稳妥，也方便将来带「完成/未完成」结构化标记升级。
+    public var replyItemsRaw: Data?
+
+    /// 复查结论（复查销号或复查不合格退回时记录，如「复查合格，销号」/
+    /// 「复查不合格：栏杆高度仍不足，退回整改」）。
+    public var reviewResult: String?
+
+    /// 复查时间。`nil` = 未复查。
+    public var reviewedAt: Date?
+
     // MARK: 重大隐患治理方案五要素（853 号令 §17：措施/责任/资金/时限/应急预案）
     // 可选组：判定为重大后才要求补齐；`Hazard.hasMajorFiveElements` 校验齐备性。
 
@@ -199,6 +215,22 @@ public final class Hazard {
             && hasText(majorFunds)
             && majorPlanDeadline != nil
             && hasText(majorEmergencyPlan)
+    }
+
+    /// 逐条整改完成情况（经 `replyItemsRaw` 解包；坏 JSON 如实当没有）。
+    public var replyItems: [String] {
+        get {
+            guard let raw = replyItemsRaw else { return [] }
+            return (try? JSONDecoder().decode([String].self, from: raw)) ?? []
+        }
+        set {
+            replyItemsRaw = (try? JSONEncoder().encode(newValue)) ?? nil
+        }
+    }
+
+    /// 当前是否已超整改时限（开窗判断，不改库）。
+    public func isOverdue(now: Date) -> Bool {
+        HazardStateMachine.isOverdue(deadline: deadline, now: now)
     }
 
     private func hasText(_ value: String?) -> Bool {
