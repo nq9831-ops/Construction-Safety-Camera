@@ -6,22 +6,22 @@
     {
       "byteCount" : 850,
       "path" : "Photos\/original\/cap-vector-photo.enc",
-      "sha256" : "81b055fa366cc3c79bce8e092f701bead290a2f9b70d7977d5c5e5dabbc76a87"
+      "sha256" : "4b0a6e5e1669d102910048e90cf79e2967ce5d1036a66c823d7c2b2338cb3a7c"
     },
     {
       "byteCount" : 893,
       "path" : "Photos\/watermarked\/cap-vector-photo.enc",
-      "sha256" : "0c2b64708b0077f470386a4ae849f640e24dfd54413e4363ae16a3180f4989d3"
+      "sha256" : "310b6d5e76b3b7bbfd716accd96f07f30d7a81645a0f1b3ff04d752533ea1dfa"
     },
     {
       "byteCount" : 2076,
       "path" : "Videos\/cap-vector-video.enc",
-      "sha256" : "538a660a93d22849279c581d78ba4cab579a81d110285e06dca54a7122ca2e50"
+      "sha256" : "8ac1a8d8664037413e31218cc07b27d55dd4b70ad0a9ab6697dd813b177c8623"
     },
     {
       "byteCount" : 4124,
       "path" : "Videos\/cap-vector-video-wm.enc",
-      "sha256" : "887993c2be38dcde26baad3cbec79f98bfe3596da6136dac3f950a0e256071af"
+      "sha256" : "db58510b9d4ca0228f613aed2e0f7fa892cd20834b8c2f9964c7c40b33ee6fac"
     }
   ],
   "formatVersion" : 1,

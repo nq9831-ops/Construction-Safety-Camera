@@ -71,6 +71,25 @@ final class ExtendedSnapshotTests: XCTestCase {
         XCTAssertEqual(view.hazardsByCapture["c-3"]?.first?.status, "closed")
     }
 
+    /// 真实 DTO 编码（不再手工改 JSON）：CaptureDTO 带 subcontractorID、快照带
+    /// SubcontractorDTO section 时，宽容读取桥应直接点亮台账/周报列。
+    func testRealPayloadWithNewDTOFieldsLightsUpView() throws {
+        var payload = TestPackageFactory.makePayload()
+        payload.captures[0].subcontractorID = "sc-1"
+        payload.subcontractors = [
+            SubcontractorDTO(
+                id: "sc-1", name: "华鑫劳务", managerName: nil, phone: nil,
+                workerCount: 10, qualification: nil,
+                statusRaw: SubcontractorStatus.onRecord.rawValue,
+                createdAt: TestPackageFactory.baseDate, projectId: "p-1"
+            ),
+        ]
+        let plain = try payload.encoded()
+        let view = ExtendedSnapshot.decode(fromPlain: plain)
+        XCTAssertEqual(view.subcontractorByCapture["c-1"], "sc-1")
+        XCTAssertEqual(view.subcontractorNames["sc-1"], "华鑫劳务")
+    }
+
     // MARK: 查询层接通
 
     func testLedgerRowsCarrySubcontractorAndHazardSummary() throws {

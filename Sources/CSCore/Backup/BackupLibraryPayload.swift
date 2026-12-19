@@ -98,9 +98,12 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
 
     /// 编码为 library.enc 的明文字节（之后由编排器用主密钥加密落包）。
     /// 紧凑格式：这是纯二进制载荷，不需要人眼可读。
+    /// `sortedKeys` 只为让同一份快照两次导出逐字节可复现（测试向量重跑无 diff）；
+    /// 规范仍不承诺键序，读端必须按 JSON 对象解析，不得按字节比对。
     public func encoded() throws -> Data {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(self)
     }
 
@@ -124,16 +127,73 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
 
 // MARK: - 各实体 DTO
 
+// 枚举的线格式是 raw 字符串（§5.2）。解码遇到未知 raw 时如实回落到默认值
+// （provenance → `.camera`，scale → `.small`），而不是让整份快照解码失败——
+// 与导入阶段「未知枚举 raw 按表回落」的语义一致。
+extension CaptureProvenance: Codable {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self = CaptureProvenance(rawValue: raw) ?? .camera
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+extension ProjectScale: Codable {
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let raw = try container.decode(String.self)
+        self = ProjectScale(rawValue: raw) ?? .small
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
 /// 工程。
+///
+/// 配置字段（规模档位/抬头/部门名/编号前缀）为批次 A 追加的**可选字段**：
+/// 旧备份没有这些键时解码为 `nil`，恢复端按 `Project` 模型默认值补齐；
+/// 追加字段不 bump `schemaVersion` / `formatVersion`（规范 §5「版本策略」）。
 public struct ProjectDTO: Codable, Equatable, Sendable {
     public var id: String
     public var name: String
     public var createdAt: Date
+    /// 规模档位（§5.2 枚举 raw）。`nil` = 旧备份未带该键 → 恢复时按 `.small`。
+    public var scale: ProjectScale?
+    /// 项目部全称（文书抬头）。`nil` = 未填。
+    public var fullTitle: String?
+    /// 通知单编号前缀。`nil` = 旧备份未带该键 → 恢复时按 `"安字第"`。
+    public var noticePrefix: String?
+    /// 项目部安全管理部门名。`nil` = 旧备份未带该键 → 恢复时按 `"安质部"`。
+    public var departmentName: String?
+    /// 子公司抬头。`nil` = 未填。
+    public var parentCompanyTitle: String?
 
-    public init(id: String, name: String, createdAt: Date) {
+    public init(
+        id: String,
+        name: String,
+        createdAt: Date,
+        scale: ProjectScale? = nil,
+        fullTitle: String? = nil,
+        noticePrefix: String? = nil,
+        departmentName: String? = nil,
+        parentCompanyTitle: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
+        self.scale = scale
+        self.fullTitle = fullTitle
+        self.noticePrefix = noticePrefix
+        self.departmentName = departmentName
+        self.parentCompanyTitle = parentCompanyTitle
     }
 }
 
@@ -239,6 +299,10 @@ public struct CaptureDTO: Codable, Equatable, Sendable {
     public var isArchived: Bool
     /// 多对多：本记录挂的标签 id。
     public var tagIds: [String]
+    /// 影像来源（§5.2 枚举 raw）。`nil` = 旧备份未带该键 → 恢复时按 `.camera`。
+    public var provenance: CaptureProvenance?
+    /// 隐患责任单位（分包商）id。`nil` = 未指定。
+    public var subcontractorID: String?
 
     public init(
         id: String,
@@ -261,7 +325,9 @@ public struct CaptureDTO: Codable, Equatable, Sendable {
         mapTileData: Data?,
         deletedAt: Date?,
         isArchived: Bool,
-        tagIds: [String]
+        tagIds: [String],
+        provenance: CaptureProvenance? = nil,
+        subcontractorID: String? = nil
     ) {
         self.id = id
         self.projectId = projectId
@@ -284,6 +350,8 @@ public struct CaptureDTO: Codable, Equatable, Sendable {
         self.deletedAt = deletedAt
         self.isArchived = isArchived
         self.tagIds = tagIds
+        self.provenance = provenance
+        self.subcontractorID = subcontractorID
     }
 }
 

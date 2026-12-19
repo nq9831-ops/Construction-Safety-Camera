@@ -169,9 +169,19 @@ public enum LibrarySerializer {
         // 工程与地点：父实体先落，子实体插入时就能接上引用。
         for dto in payload.projects {
             if let local = projectById[dto.id] {
-                merge(existing: snapshot(of: local), incoming: dto, label: "Project:\(dto.id)", into: &report)
+                merge(
+                    existing: snapshot(of: local), incoming: normalized(dto),
+                    label: "Project:\(dto.id)", into: &report
+                )
             } else {
-                let model = Project(id: dto.id, name: dto.name, createdAt: dto.createdAt)
+                let model = Project(
+                    id: dto.id, name: dto.name, createdAt: dto.createdAt,
+                    scale: dto.scale ?? .small,
+                    fullTitle: dto.fullTitle,
+                    noticePrefix: dto.noticePrefix ?? "安字第",
+                    departmentName: dto.departmentName ?? "安质部",
+                    parentCompanyTitle: dto.parentCompanyTitle
+                )
                 context.insert(model)
                 projectById[dto.id] = model
                 report.recordInsert(entity: "Project")
@@ -241,7 +251,10 @@ public enum LibrarySerializer {
         }
         for dto in payload.captures {
             if let local = captureById[dto.id] {
-                merge(existing: snapshot(of: local), incoming: dto, label: "Capture:\(dto.id)", into: &report)
+                merge(
+                    existing: snapshot(of: local), incoming: normalized(dto),
+                    label: "Capture:\(dto.id)", into: &report
+                )
             } else {
                 let model = Capture(
                     id: dto.id,
@@ -263,7 +276,9 @@ public enum LibrarySerializer {
                     locationAccuracy: dto.locationAccuracy,
                     mapTileData: dto.mapTileData,
                     deletedAt: dto.deletedAt,
-                    isArchived: dto.isArchived
+                    isArchived: dto.isArchived,
+                    provenance: dto.provenance ?? .camera,
+                    subcontractorID: dto.subcontractorID
                 )
                 context.insert(model)
                 // 多对多按 id 重建；引用的标签不在快照里（理论不该发生）就跳过，不阻断恢复。
@@ -471,6 +486,23 @@ public enum LibrarySerializer {
         Dictionary(uniqueKeysWithValues: models.map { ($0[keyPath: keyPath], $0) })
     }
 
+    /// 旧备份缺新字段（nil）时按模型默认值补齐后再与本机快照比对，
+    /// 避免「本机是默认值、备份没带键」被误报成冲突（键缺失 = 模型默认值）。
+    private static func normalized(_ dto: ProjectDTO) -> ProjectDTO {
+        var dto = dto
+        if dto.scale == nil { dto.scale = .small }
+        if dto.noticePrefix == nil { dto.noticePrefix = "安字第" }
+        if dto.departmentName == nil { dto.departmentName = "安质部" }
+        return dto
+    }
+
+    /// 同上：旧备份缺 `provenance` 键等价于默认 `.camera`。
+    private static func normalized(_ dto: CaptureDTO) -> CaptureDTO {
+        var dto = dto
+        if dto.provenance == nil { dto.provenance = .camera }
+        return dto
+    }
+
     private static func checklistKey(of dto: ChecklistItemDTO) -> String {
         "\(dto.categoryId)|\(dto.name)|\(dto.isBuiltIn)"
     }
@@ -492,7 +524,12 @@ public enum LibrarySerializer {
     // MARK: 实体 → DTO
 
     private static func snapshot(of model: Project) -> ProjectDTO {
-        ProjectDTO(id: model.id, name: model.name, createdAt: model.createdAt)
+        ProjectDTO(
+            id: model.id, name: model.name, createdAt: model.createdAt,
+            scale: model.scale, fullTitle: model.fullTitle,
+            noticePrefix: model.noticePrefix, departmentName: model.departmentName,
+            parentCompanyTitle: model.parentCompanyTitle
+        )
     }
 
     private static func snapshot(of model: Site) -> SiteDTO {
@@ -541,7 +578,9 @@ public enum LibrarySerializer {
             deletedAt: model.deletedAt,
             isArchived: model.isArchived,
             // 多对多的集合语义与顺序无关：排序输出，导出才可复现。
-            tagIds: model.tags.map(\.id).sorted()
+            tagIds: model.tags.map(\.id).sorted(),
+            provenance: model.provenance,
+            subcontractorID: model.subcontractorID
         )
     }
 
