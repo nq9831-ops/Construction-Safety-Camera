@@ -50,7 +50,7 @@ public struct BackupFileEntry: Codable, Equatable, Sendable {
 /// 备份包是一个文件夹：
 ///
 ///     manifest.json   —— 本结构，人类可读（pretty JSON），随时可核对
-///     library.enc     —— 全部业务数据（SwiftData 12 实体）序列化后的密文
+///     library.enc     —— 全部业务数据（SwiftData 15 实体）序列化后的密文
 ///     key.wrap        —— 被备份密码封装的主密钥材料
 ///     files/…         —— 照片/视频密文原样复制，保持库内相对路径
 ///
@@ -69,7 +69,7 @@ public struct BackupManifest: Codable, Equatable, Sendable {
     public var deviceName: String
     /// 生成备份的 App 版本（如 `0.1.0 (12)`）。
     public var appVersion: String
-    /// 库快照里的记录总数（12 个实体的记录之和）。
+    /// 库快照里的记录总数（15 个实体的记录之和；旧备份缺失新实体的键时按 12 个实体计）。
     public var recordCount: Int
     /// `files/` 下的媒体文件条目。`path` 为库内相对路径（不含 `files/` 前缀）。
     public var files: [BackupFileEntry]

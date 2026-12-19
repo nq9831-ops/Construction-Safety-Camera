@@ -72,6 +72,9 @@ public enum LibrarySerializer {
         let logs = sortedById(try context.fetch(FetchDescriptor<AuditLog>()), \.id).map(snapshot(of:))
         let profile = try context.fetch(FetchDescriptor<UserProfile>()).first.map(snapshot(of:))
         let checklist = sortedById(try context.fetch(FetchDescriptor<ChecklistItem>()), \.id).map(snapshot(of:))
+        let subcontractors = sortedById(try context.fetch(FetchDescriptor<Subcontractor>()), \.id).map(snapshot(of:))
+        let officers = sortedById(try context.fetch(FetchDescriptor<SubcontractorOfficer>()), \.id).map(snapshot(of:))
+        let hazards = sortedById(try context.fetch(FetchDescriptor<Hazard>()), \.id).map(snapshot(of:))
 
         return LibraryPayload(
             exportedAt: Date.now,
@@ -86,7 +89,10 @@ public enum LibrarySerializer {
             tags: tags,
             auditLogs: logs,
             userProfile: profile,
-            checklistItems: checklist
+            checklistItems: checklist,
+            subcontractors: subcontractors,
+            subcontractorOfficers: officers,
+            hazards: hazards
         )
     }
 
@@ -156,6 +162,9 @@ public enum LibrarySerializer {
         var logById = indexById(try context.fetch(FetchDescriptor<AuditLog>()), \.id)
         var profileById = indexById(try context.fetch(FetchDescriptor<UserProfile>()), \.id)
         var checklistByKey = checklistKeyIndex(try context.fetch(FetchDescriptor<ChecklistItem>()))
+        var subcontractorById = indexById(try context.fetch(FetchDescriptor<Subcontractor>()), \.id)
+        var officerById = indexById(try context.fetch(FetchDescriptor<SubcontractorOfficer>()), \.id)
+        var hazardById = indexById(try context.fetch(FetchDescriptor<Hazard>()), \.id)
 
         // 工程与地点：父实体先落，子实体插入时就能接上引用。
         for dto in payload.projects {
@@ -315,6 +324,77 @@ public enum LibrarySerializer {
                 model.capture = dto.captureId.flatMap { captureById[$0] }
                 logById[dto.id] = model
                 report.recordInsert(entity: "AuditLog")
+            }
+        }
+        // 分包商与专职安全员、隐患：父实体先落，子实体插入时就能接上引用。
+        // 隐患必须排在 Capture/Photo 之后——整改前后证据引用记录 id，前面已建好索引。
+        for dto in payload.subcontractors ?? [] {
+            if let local = subcontractorById[dto.id] {
+                merge(existing: snapshot(of: local), incoming: dto, label: "Subcontractor:\(dto.id)", into: &report)
+            } else {
+                let model = Subcontractor(
+                    id: dto.id,
+                    name: dto.name,
+                    managerName: dto.managerName,
+                    phone: dto.phone,
+                    workerCount: dto.workerCount,
+                    qualification: dto.qualification,
+                    status: SubcontractorStatus(rawValue: dto.statusRaw) ?? .onRecord
+                )
+                model.createdAt = dto.createdAt
+                context.insert(model)
+                model.project = dto.projectId.flatMap { projectById[$0] }
+                subcontractorById[dto.id] = model
+                report.recordInsert(entity: "Subcontractor")
+            }
+        }
+        for dto in payload.subcontractorOfficers ?? [] {
+            if let local = officerById[dto.id] {
+                merge(existing: snapshot(of: local), incoming: dto, label: "SubcontractorOfficer:\(dto.id)", into: &report)
+            } else {
+                let model = SubcontractorOfficer(
+                    id: dto.id,
+                    name: dto.name,
+                    phone: dto.phone,
+                    isCertified: dto.isCertified
+                )
+                context.insert(model)
+                model.subcontractor = dto.subcontractorId.flatMap { subcontractorById[$0] }
+                officerById[dto.id] = model
+                report.recordInsert(entity: "SubcontractorOfficer")
+            }
+        }
+        for dto in payload.hazards ?? [] {
+            if let local = hazardById[dto.id] {
+                merge(existing: snapshot(of: local), incoming: dto, label: "Hazard:\(dto.id)", into: &report)
+            } else {
+                let model = Hazard(
+                    id: dto.id,
+                    projectId: dto.projectId,
+                    number: dto.number,
+                    content: dto.content,
+                    location: dto.location,
+                    rectificationAdvice: dto.rectificationAdvice,
+                    deadline: dto.deadline,
+                    issuedBy: dto.issuedBy,
+                    status: HazardStatus(rawValue: dto.statusRaw) ?? .open,
+                    noticeNumber: dto.noticeNumber,
+                    createdAt: dto.createdAt
+                )
+                context.insert(model)
+                // 治理方案五要素不在构造器里，插入后补齐。
+                model.majorMeasures = dto.majorMeasures
+                model.majorResponsibility = dto.majorResponsibility
+                model.majorFunds = dto.majorFunds
+                model.majorPlanDeadline = dto.majorPlanDeadline
+                model.majorEmergencyPlan = dto.majorEmergencyPlan
+                // 引用的分包商/记录不在快照里（分包商已清退、证据照片已删等）就跳过，
+                // 不阻断恢复——隐患单据本身必须活着回来。
+                model.subcontractor = dto.subcontractorId.flatMap { subcontractorById[$0] }
+                model.beforeCaptures = dto.beforeCaptureIds.compactMap { captureById[$0] }
+                model.afterCaptures = dto.afterCaptureIds.compactMap { captureById[$0] }
+                hazardById[dto.id] = model
+                report.recordInsert(entity: "Hazard")
             }
         }
         // 用户配置单例：本机已有就保留本机（新手机上恢复后仍以本机当前设置为准），
@@ -502,6 +582,55 @@ public enum LibrarySerializer {
             toValue: model.toValue,
             at: model.at,
             captureId: model.capture?.id
+        )
+    }
+
+    private static func snapshot(of model: Subcontractor) -> SubcontractorDTO {
+        SubcontractorDTO(
+            id: model.id,
+            name: model.name,
+            managerName: model.managerName,
+            phone: model.phone,
+            workerCount: model.workerCount,
+            qualification: model.qualification,
+            statusRaw: model.statusRaw,
+            createdAt: model.createdAt,
+            projectId: model.project?.id
+        )
+    }
+
+    private static func snapshot(of model: SubcontractorOfficer) -> SubcontractorOfficerDTO {
+        SubcontractorOfficerDTO(
+            id: model.id,
+            name: model.name,
+            phone: model.phone,
+            isCertified: model.isCertified,
+            subcontractorId: model.subcontractor?.id
+        )
+    }
+
+    private static func snapshot(of model: Hazard) -> HazardDTO {
+        HazardDTO(
+            id: model.id,
+            projectId: model.projectId,
+            number: model.number,
+            subcontractorId: model.subcontractor?.id,
+            content: model.content,
+            location: model.location,
+            rectificationAdvice: model.rectificationAdvice,
+            deadline: model.deadline,
+            issuedBy: model.issuedBy,
+            statusRaw: model.statusRaw,
+            noticeNumber: model.noticeNumber,
+            createdAt: model.createdAt,
+            majorMeasures: model.majorMeasures,
+            majorResponsibility: model.majorResponsibility,
+            majorFunds: model.majorFunds,
+            majorPlanDeadline: model.majorPlanDeadline,
+            majorEmergencyPlan: model.majorEmergencyPlan,
+            // 证据引用与标签多对多同款：集合语义与顺序无关，排序输出保证导出可复现。
+            beforeCaptureIds: model.beforeCaptures.map(\.id).sorted(),
+            afterCaptureIds: model.afterCaptures.map(\.id).sorted()
         )
     }
 
