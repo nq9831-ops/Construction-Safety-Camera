@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import UIKit
 import CSCore
 
@@ -14,6 +15,10 @@ struct CameraScreen: View {
     var onOpenLedger: () -> Void = {}
 
     @EnvironmentObject private var env: AppEnvironment
+    /// 栏目条数据源：库内 Category 实体按 sortOrder（栏目可配置后不再读内置 enum，
+    /// enum 仅在库空时兜底）。@Query 让设置页改名/增栏后栏目条自动刷新。
+    @Query(sort: [SortDescriptor(\CSCore.Category.sortOrder)])
+    private var categoryRows: [CSCore.Category]
     @ObservedObject private var orientation = OrientationController.shared
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var camera = CameraSession()
@@ -786,19 +791,19 @@ struct CameraScreen: View {
         return itemMissingRequired ? "点击填写后才能拍摄" : "现场填写或拍后补录"
     }
 
-    // MARK: - 九栏目条（需求 18）
+    // MARK: - 栏目条（需求 18；批次 A 起按库内实体 sortOrder，enum 仅兜底）
 
     private var categoryBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
-                ForEach(CategoryDisplay.ordered, id: \.rawValue) { category in
+                ForEach(CategoryDisplay.entries(from: categoryRows), id: \.id) { entry in
                     CSTagChip(
-                        title: category.displayName,
-                        isSelected: category.rawValue == categoryId
+                        title: entry.name,
+                        isSelected: entry.id == categoryId
                     ) {
-                        categoryId = category.rawValue
+                        categoryId = entry.id
                     }
-                    .accessibilityIdentifier("camera.category.\(category.rawValue)")
+                    .accessibilityIdentifier("camera.category.\(entry.id)")
                 }
             }
             .padding(.horizontal, 12)

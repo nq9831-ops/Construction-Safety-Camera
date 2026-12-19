@@ -47,6 +47,11 @@ struct LedgerView: View {
         sort: [SortDescriptor(\Capture.capturedAt, order: .reverse)]
     ) private var captures: [Capture]
 
+    /// 栏目（按实体 sortOrder）：栏目可配置后，分组与 chips 以库内实体为准，
+    /// 不再读内置 enum（enum 仅在库空时兜底，见 `CategoryDisplay.entries(from:)`）。
+    @Query(sort: [SortDescriptor(\CSCore.Category.sortOrder)])
+    private var categoryRows: [CSCore.Category]
+
     // MARK: - 界面状态
 
     @State private var segment: Segment = .date
@@ -135,13 +140,13 @@ struct LedgerView: View {
             .sorted { ($0.value.first?.capturedAt ?? .distantPast) > ($1.value.first?.capturedAt ?? .distantPast) }
             .map { name, items in LedgerGroup(id: name, title: name, captures: items) }
         case .category:
-            // 九栏目按固定顺序出组；九栏之外的栏目排在最后（按组内最新时间）。
+            // 栏目按实体 sortOrder 出组；库外 id（如已删自定义栏目）排在最后（按组内最新时间）。
             let byCategory = Dictionary(grouping: filtered, by: { $0.categoryId })
-            var result: [LedgerGroup] = CategoryDisplay.ordered.compactMap { category in
-                guard let items = byCategory[category.rawValue] else { return nil }
-                return LedgerGroup(id: category.rawValue, title: category.displayName, captures: items)
+            var result: [LedgerGroup] = CategoryDisplay.entries(from: categoryRows).compactMap { entry in
+                guard let items = byCategory[entry.id] else { return nil }
+                return LedgerGroup(id: entry.id, title: entry.name, captures: items)
             }
-            let known = Set(CategoryDisplay.ordered.map(\.rawValue))
+            let known = Set(categoryRows.map(\.id))
             let unknown = byCategory
                 .filter { !known.contains($0.key) }
                 .sorted { ($0.value.first?.capturedAt ?? .distantPast) > ($1.value.first?.capturedAt ?? .distantPast) }
@@ -411,15 +416,15 @@ struct LedgerView: View {
                     withAnimation { selectedCategory = nil }
                 }
                 .accessibilityIdentifier("ledger.chip.all")
-                ForEach(CategoryDisplay.ordered, id: \.rawValue) { category in
+                ForEach(CategoryDisplay.entries(from: categoryRows), id: \.id) { entry in
                     CSTagChip(
-                        title: category.displayName,
-                        isSelected: selectedCategory == category.rawValue,
-                        count: chipCounts[category.rawValue] ?? 0
+                        title: entry.name,
+                        isSelected: selectedCategory == entry.id,
+                        count: chipCounts[entry.id] ?? 0
                     ) {
-                        withAnimation { selectedCategory = category.rawValue }
+                        withAnimation { selectedCategory = entry.id }
                     }
-                    .accessibilityIdentifier("ledger.chip.\(category.rawValue)")
+                    .accessibilityIdentifier("ledger.chip.\(entry.id)")
                 }
             }
             .padding(.horizontal, 16)

@@ -44,6 +44,8 @@ struct CaptureDraft: Equatable {
     var inspectorName: String
     /// `false` = 进「待归档」，回头统一确认。
     var isArchived: Bool = true
+    /// 影像来源。拍照/录像默认 `.camera`；锁屏收件、（后续批次的）受控导入由调用方显式标。
+    var provenance: CaptureProvenance = .camera
 
     /// 水印首行的状态大字：有工程写「施工中」，没工程如实写「未命名工程」。
     var statusTitle: String {
@@ -188,7 +190,8 @@ struct CaptureIngest {
             photoRole: .cover,
             watermarkFields: fields(for: draft, fieldOrder: layout.fieldOrder),
             watermarkLayout: layout,
-            isArchived: draft.isArchived
+            isArchived: draft.isArchived,
+            provenance: draft.provenance
         )
     }
 
@@ -223,7 +226,8 @@ struct CaptureIngest {
             altitude: draft.altitude,
             heading: draft.heading,
             weatherText: draft.weatherText,
-            isArchived: draft.isArchived
+            isArchived: draft.isArchived,
+            provenance: draft.provenance
         )
         let result = try videoPipeline.persist(input, in: context)
         // 与照片同一通知：自动备份只认「有新内容入库」这一件事。
@@ -496,13 +500,9 @@ final class AppEnvironment: ObservableObject {
 
     /// 写入九栏目、用户配置单例与内置检查项词库。幂等，每次启动调用。
     private func ensureSeed() {
-        // `CSCore.Category`：SwiftUI 侧也有同名类型，必须写全限定名。
-        let existing = (try? context.fetch(FetchDescriptor<CSCore.Category>())) ?? []
-        let known = Set(existing.map(\.id))
-        for (index, category) in CategoryDisplay.ordered.enumerated() {
-            guard !known.contains(category.rawValue) else { continue }
-            context.insert(CSCore.Category(id: category.rawValue, name: category.displayName, sortOrder: index))
-        }
+        // 内置九栏目补种已收敛进 CSCore：只补缺、不改存量（id/name/sortOrder 都不碰），
+        // 与 `swift test` 共用同一实现，避免 App/测试两套播种逻辑漂移。
+        _ = CategoryCatalog.seedBuiltIns(in: context)
         _ = profile()
         _ = ChecklistSeeder.seed(in: context)
         // 存量档案升级后 hasSeenOnboarding 同为默认 false——自动化运行显式跳过引导。

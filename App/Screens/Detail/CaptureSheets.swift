@@ -1,4 +1,5 @@
 import CSCore
+import SwiftData
 import SwiftUI
 import UIKit
 
@@ -13,6 +14,9 @@ struct CaptureEditSheet: View {
     let capture: Capture
 
     @EnvironmentObject private var env: AppEnvironment
+    /// 栏目菜单数据源：库内实体按 sortOrder（enum 仅库空时兜底）。
+    @Query(sort: [SortDescriptor(\CSCore.Category.sortOrder)])
+    private var categoryRows: [CSCore.Category]
     @Environment(\.dismiss) private var dismiss
 
     @State private var categoryId = ""
@@ -95,18 +99,21 @@ struct CaptureEditSheet: View {
                 .font(.system(size: 13))
                 .foregroundStyle(CSToken.text2)
             Menu {
-                ForEach(CategoryDisplay.ordered, id: \.rawValue) { category in
+                ForEach(CategoryDisplay.entries(from: categoryRows), id: \.id) { entry in
                     Button {
-                        categoryId = category.rawValue
+                        categoryId = entry.id
                     } label: {
-                        Label(category.displayName, systemImage: category.symbolName)
+                        Label(entry.name, systemImage: entry.symbolName)
                     }
                 }
             } label: {
                 HStack {
-                    Label(CategoryDisplay.name(for: categoryId), systemImage: CategoryDisplay.symbol(for: categoryId))
-                        .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(CSToken.orange)
+                    Label(
+                        CategoryDisplay.name(for: categoryId, in: categoryRows),
+                        systemImage: CategoryDisplay.symbol(for: categoryId)
+                    )
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(CSToken.orange)
                     Spacer()
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 12))

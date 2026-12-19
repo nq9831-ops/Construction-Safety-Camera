@@ -1,4 +1,5 @@
 import CSCore
+import SwiftData
 import SwiftUI
 
 // MARK: - 拍摄信息胶囊
@@ -72,6 +73,9 @@ struct CameraContextSheet: View {
     var onSaveCommon: () -> Void
 
     @EnvironmentObject private var env: AppEnvironment
+    /// 栏目行数据源：库内实体按 sortOrder（enum 仅库空时兜底）。
+    @Query(sort: [SortDescriptor(\CSCore.Category.sortOrder)])
+    private var categoryRows: [CSCore.Category]
     @Environment(\.dismiss) private var dismiss
     @FocusState private var itemFocused: Bool
 
@@ -116,14 +120,14 @@ struct CameraContextSheet: View {
                 Section("栏目") {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 6) {
-                            ForEach(CategoryDisplay.ordered, id: \.rawValue) { category in
+                            ForEach(CategoryDisplay.entries(from: categoryRows), id: \.id) { entry in
                                 CSTagChip(
-                                    title: category.displayName,
-                                    isSelected: category.rawValue == categoryId
+                                    title: entry.name,
+                                    isSelected: entry.id == categoryId
                                 ) {
-                                    categoryId = category.rawValue
+                                    categoryId = entry.id
                                 }
-                                .accessibilityIdentifier("camera.category.\(category.rawValue)")
+                                .accessibilityIdentifier("camera.category.\(entry.id)")
                             }
                         }
                         .padding(.vertical, 2)

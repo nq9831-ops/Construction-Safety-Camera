@@ -1,4 +1,5 @@
 import SwiftUI
+import SwiftData
 import CSCore
 
 // MARK: - 待确认的拍摄产物
@@ -30,6 +31,9 @@ struct PhotoConfirmView: View {
     var onFinish: () -> Void
 
     @EnvironmentObject private var env: AppEnvironment
+    /// 栏目菜单数据源：库内实体按 sortOrder（enum 仅库空时兜底）。
+    @Query(sort: [SortDescriptor(\CSCore.Category.sortOrder)])
+    private var categoryRows: [CSCore.Category]
 
     @State private var categoryId: String
     @State private var itemName: String
@@ -143,14 +147,14 @@ struct PhotoConfirmView: View {
 
     private var categoryMenu: some View {
         Menu {
-            ForEach(CategoryDisplay.ordered, id: \.rawValue) { category in
+            ForEach(CategoryDisplay.entries(from: categoryRows), id: \.id) { entry in
                 Button {
-                    categoryId = category.rawValue
+                    categoryId = entry.id
                 } label: {
-                    if category.rawValue == categoryId {
-                        Label(category.displayName, systemImage: "checkmark")
+                    if entry.id == categoryId {
+                        Label(entry.name, systemImage: "checkmark")
                     } else {
-                        Text(category.displayName)
+                        Text(entry.name)
                     }
                 }
             }
@@ -158,7 +162,7 @@ struct PhotoConfirmView: View {
             HStack(spacing: 6) {
                 Image(systemName: CategoryDisplay.symbol(for: categoryId))
                     .font(.system(size: 12))
-                Text(CategoryDisplay.name(for: categoryId))
+                Text(CategoryDisplay.name(for: categoryId, in: categoryRows))
                     .font(.system(size: 13, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))
@@ -238,6 +242,9 @@ struct VideoConfirmView: View {
     var onFinish: () -> Void
 
     @EnvironmentObject private var env: AppEnvironment
+    /// 栏目菜单数据源：库内实体按 sortOrder（enum 仅库空时兜底）。
+    @Query(sort: [SortDescriptor(\CSCore.Category.sortOrder)])
+    private var categoryRows: [CSCore.Category]
 
     @State private var categoryId: String
     @State private var itemName: String
@@ -346,14 +353,14 @@ struct VideoConfirmView: View {
 
     private var categoryMenu: some View {
         Menu {
-            ForEach(CategoryDisplay.ordered, id: \.rawValue) { category in
+            ForEach(CategoryDisplay.entries(from: categoryRows), id: \.id) { entry in
                 Button {
-                    categoryId = category.rawValue
+                    categoryId = entry.id
                 } label: {
-                    if category.rawValue == categoryId {
-                        Label(category.displayName, systemImage: "checkmark")
+                    if entry.id == categoryId {
+                        Label(entry.name, systemImage: "checkmark")
                     } else {
-                        Text(category.displayName)
+                        Text(entry.name)
                     }
                 }
             }
@@ -361,7 +368,7 @@ struct VideoConfirmView: View {
             HStack(spacing: 6) {
                 Image(systemName: CategoryDisplay.symbol(for: categoryId))
                     .font(.system(size: 12))
-                Text(CategoryDisplay.name(for: categoryId))
+                Text(CategoryDisplay.name(for: categoryId, in: categoryRows))
                     .font(.system(size: 13, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 9, weight: .semibold))

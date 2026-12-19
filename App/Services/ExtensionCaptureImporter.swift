@@ -89,6 +89,8 @@ final class ExtensionCaptureImporter: ObservableObject {
             let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?
                 .contentModificationDate
             draft.capturedAt = modified ?? TimeSync.now()
+            // 影像来源标锁屏快拍：「仅实拍」筛选与受控导入（批次 G）据此区分。
+            draft.provenance = .lockscreen
             let layout = CaptureIngest.layout(for: profile, statusTitle: draft.statusTitle)
             do {
                 try environment.ingest.ingestPhoto(data, draft: draft, layout: layout, in: environment.context)
