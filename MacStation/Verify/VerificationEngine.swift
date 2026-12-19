@@ -153,7 +153,9 @@ enum VerificationEngine {
 
     // MARK: 核心（哈希已知）
 
-    private static func verifyCore(
+    /// 判定核心。`internal` 而非 `private`：单测需要直接给定 fileHash 构造
+    /// 「二维码自洽」这类现实里需要密码学巧合才能出现的分支。
+    static func verifyCore(
         fileName: String,
         fileSize: Int64,
         fileHash: String,

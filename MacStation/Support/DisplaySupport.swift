@@ -1,5 +1,5 @@
 import CSCore
-import SwiftUI
+import Foundation
 
 // MARK: - 九栏目展示
 
