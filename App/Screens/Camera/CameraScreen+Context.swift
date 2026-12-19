@@ -16,6 +16,13 @@ extension CameraScreen {
         return env.checklistItems(categoryId: categoryId).map(\.name)
     }
 
+    /// 同上，但带着完整词条对象——拍摄信息面板用它找到当前检查项配置的排查范围/
+    /// 内容/方法/频次（853号令第15条），显示只读说明行。
+    var itemSuggestionItems: [ChecklistItem] {
+        _ = env.checklistRevision
+        return env.checklistItems(categoryId: categoryId)
+    }
+
     /// 已输入的检查项不在本栏目词库里 → 可以「存为常用」。
     var canSaveItemAsCommon: Bool {
         let trimmed = itemName.trimmingCharacters(in: .whitespacesAndNewlines)

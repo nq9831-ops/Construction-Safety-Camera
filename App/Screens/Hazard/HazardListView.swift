@@ -69,6 +69,7 @@ struct HazardListView: View {
     }
 
     @State private var filter: Filter = .all
+    @State private var showLookback = false
 
     var body: some View {
         NavigationStack {
@@ -93,11 +94,20 @@ struct HazardListView: View {
             .navigationTitle("隐患台账")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        showLookback = true
+                    } label: {
+                        Label("倒查统计", systemImage: "chart.bar.doc.horizontal")
+                    }
+                    .accessibilityIdentifier("hazard.list.lookback")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                         .accessibilityIdentifier("hazard.list.done")
                 }
             }
+            .sheet(isPresented: $showLookback) { MajorHazardLookbackView().environmentObject(env) }
             .navigationDestination(for: String.self) { hazardId in
                 if let hazard = env.hazard(id: hazardId) {
                     HazardDetailView(hazard: hazard)
@@ -188,6 +198,12 @@ struct HazardListView: View {
                     .lineLimit(1)
                     .layoutPriority(1)
                 statusBadge(hazard)
+                if hazard.isPlacardSupervised {
+                    Image(systemName: "flag.fill")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(CSToken.danger)
+                        .accessibilityLabel("挂牌督办")
+                }
                 Spacer(minLength: 4)
             }
             Text(hazard.content)

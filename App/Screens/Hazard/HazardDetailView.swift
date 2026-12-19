@@ -18,7 +18,7 @@ struct HazardDetailView: View {
     @State private var rejectInput = ""
     @State private var showCloseDialog = false
     @State private var showRejectDialog = false
-    @State private var showMajorConfirm = false
+    @State private var showMajorCriteria = false
     @State private var showAfterPicker = false
     @State private var noticeShareFile: ShareFile?
     @State private var isBuildingNotice = false
@@ -45,6 +45,9 @@ struct HazardDetailView: View {
                 afterPhotosCard
                 if hazard.status == .major {
                     majorFiveElementsCard
+                }
+                if hazard.majorReportDeadline != nil {
+                    majorReportCard
                 }
                 reviewHistoryCard
             }
@@ -84,13 +87,12 @@ struct HazardDetailView: View {
             }
             Button("取消", role: .cancel) {}
         }
-        .alert("判定为重大隐患", isPresented: $showMajorConfirm) {
-            Button("判定重大", role: .destructive) {
+        .sheet(isPresented: $showMajorCriteria) {
+            MajorHazardCriteriaSheet(hazard: hazard) { checkedIds in
+                hazard.majorCriteriaChecked = Array(checkedIds)
                 _ = env.transitionHazard(hazard, to: .major)
             }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("重大隐患须按 853 号令 §17 建立治理方案五要素（措施/责任/资金/时限/应急预案）。")
+            .environmentObject(env)
         }
         .sheet(isPresented: $showAfterPicker) {
             AfterPhotoPickerSheet(hazard: hazard)
@@ -120,6 +122,14 @@ struct HazardDetailView: View {
                     .layoutPriority(1)
                 Spacer(minLength: 4)
                 statusBadge
+                if hazard.isPlacardSupervised {
+                    Label("挂牌督办", systemImage: "flag.fill")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(CSToken.danger)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(CSToken.danger.opacity(0.14), in: Capsule())
+                }
             }
             HStack(spacing: 14) {
                 Label(hazard.subcontractor?.name ?? "未指派", systemImage: "building.2")
@@ -169,7 +179,7 @@ struct HazardDetailView: View {
                     _ = env.transitionHazard(hazard, to: .pendingReview)
                 }
                 actionButton("判定为重大隐患", icon: "exclamationmark.octagon", tint: CSToken.iconPurple) {
-                    showMajorConfirm = true
+                    showMajorCriteria = true
                 }
             case .pendingReview:
                 if isOverdueNow {
@@ -191,7 +201,7 @@ struct HazardDetailView: View {
                     _ = env.transitionHazard(hazard, to: .pendingReview)
                 }
                 actionButton("判定为重大隐患", icon: "exclamationmark.octagon", tint: CSToken.iconPurple) {
-                    showMajorConfirm = true
+                    showMajorCriteria = true
                 }
             case .major:
                 actionButton("治理完成，提交复查", icon: "arrow.right.circle", tint: CSToken.accent) {
@@ -202,6 +212,17 @@ struct HazardDetailView: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(CSToken.success)
             }
+
+            // 挂牌督办：纯人工标记，任何状态下都能打/摘，不挂任何自动化约束。
+            actionButton(
+                hazard.isPlacardSupervised ? "摘牌" : "标记挂牌督办",
+                icon: "flag.fill",
+                tint: hazard.isPlacardSupervised ? CSToken.text2 : CSToken.danger
+            ) {
+                hazard.isPlacardSupervised.toggle()
+                env.save()
+            }
+            .accessibilityIdentifier("hazard.placard")
         }
         .padding(14)
         .materialCard()
@@ -501,6 +522,52 @@ struct HazardDetailView: View {
             get: { hazard.majorPlanDeadline ?? HazardFlow.defaultDeadline(from: hazard.createdAt, calendar: .current) },
             set: { hazard.majorPlanDeadline = $0 }
         )
+    }
+
+    // MARK: 重大隐患验收后报告提醒（853号令 §17/18）
+
+    /// 只在 `hazard.majorReportDeadline != nil` 时才会被加入 body——即曾判定为重大且已验收销号。
+    @ViewBuilder
+    private var majorReportCard: some View {
+        if let reportedAt = hazard.majorReportedAt {
+            VStack(alignment: .leading, spacing: 6) {
+                sectionTitle("验收后报告监管部门", icon: "paperplane")
+                Label("已于 \(CSFormat.timestamp(reportedAt)) 标记已报告", systemImage: "checkmark.seal.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(CSToken.success)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .materialCard()
+        } else if let deadline = hazard.majorReportDeadline {
+            let overdue = hazard.isMajorReportOverdue(now: TimeSync.now())
+            VStack(alignment: .leading, spacing: 8) {
+                sectionTitle("验收后报告监管部门", icon: "paperplane")
+                Text(
+                    overdue
+                        ? "已超过 853 号令要求的 3 日报告时限（截止 \(CSFormat.timestamp(deadline))），请尽快报告。"
+                        : "853 号令要求验收后 3 日内报告监管部门，请在 \(CSFormat.timestamp(deadline)) 前完成。"
+                )
+                .font(.system(size: 12))
+                .foregroundStyle(overdue ? CSToken.danger : CSToken.amber)
+                Button {
+                    hazard.majorReportedAt = TimeSync.now()
+                    env.save()
+                    HazardReminderScheduler.shared.syncReminder(for: hazard)
+                } label: {
+                    Text("标记已报告")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(CSToken.accent, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                .buttonStyle(.pressScale)
+                .accessibilityIdentifier("hazard.majorReport.mark")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .materialCard()
+        }
     }
 
     // MARK: 复查记录

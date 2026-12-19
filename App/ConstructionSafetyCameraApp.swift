@@ -59,6 +59,8 @@ struct ConstructionSafetyCameraApp: App {
             if phase == .active || phase == .background {
                 AutoBackupScheduler.shared.refreshSchedule()
             }
+            // 前后台切换都重算一次逾期检查项：开关关着时函数自己会直接撤通知，零开销。
+            if phase == .active { env.syncChecklistReminders() }
         }
     }
 }
@@ -137,6 +139,8 @@ struct RootView: View {
             // 校时失败静默保旧偏移；开屏广告无 provider 时直接返回 nil。
             await env.calibrateTime()
             splashAd = await SplashAdService.shared.currentAd()
+            // 冷启动也要查一遍逾期检查项——不止前后台切换才算。
+            await env.syncChecklistReminders()
         }
         .task {
             // 锁屏快拍扩展拍下的内容：冷启动遍历积压 + 常驻监听新增。

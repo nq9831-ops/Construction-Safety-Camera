@@ -187,7 +187,7 @@ struct CameraScreen: View {
                 itemName: $itemName,
                 categoryId: $categoryId,
                 showProjectPicker: $showProjectPicker,
-                suggestionNames: itemSuggestionNames,
+                suggestionItems: itemSuggestionItems,
                 canSaveCommon: canSaveItemAsCommon,
                 onSaveCommon: saveItemAsCommon
             )

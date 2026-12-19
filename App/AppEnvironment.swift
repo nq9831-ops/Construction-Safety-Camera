@@ -317,6 +317,7 @@ final class AppEnvironment: ObservableObject {
     /// 业务域类型：职责单一、可独立构造测试，本类只负责持有与转发。
     let hazardWorkflow = HazardWorkflow()
     let projectDirectory = ProjectDirectory()
+    let monthlyReportGenerator = MonthlyReportGenerator()
     let captureLibrary: CaptureLibrary
     let captureEditing = CaptureEditingFacade()
 
@@ -551,6 +552,110 @@ final class AppEnvironment: ObservableObject {
         save()
         checklistRevision += 1
         return true
+    }
+
+    // MARK: - 巡查提醒（853号令第15条：按频次提醒巡查）
+
+    /// 当前全部逾期（或从未排查过）的检查项——全库检查项与全库取证记录各扫一遍。
+    func overdueChecklistItems(now: Date = Date.now) -> [InspectionReminderCalculator.OverdueItem] {
+        let items = (try? context.fetch(FetchDescriptor<ChecklistItem>())) ?? []
+        let captures = (try? context.fetch(FetchDescriptor<Capture>())) ?? []
+        return InspectionReminderCalculator.overdueItems(
+            checklistItems: items, captures: captures, now: now, calendar: .current
+        )
+    }
+
+    /// 设置页开关同步点：关着就撤掉全部待发提醒；开着就按当前逾期情况重排。
+    func syncChecklistReminders() {
+        guard profile().checklistReminderEnabled else {
+            ChecklistReminderScheduler.shared.cancelAll()
+            return
+        }
+        ChecklistReminderScheduler.shared.syncAll(overdueChecklistItems())
+    }
+
+    // MARK: - 重大隐患倒查统计（853号令第17/18条）
+
+    /// 180日内同一单元同类重大隐患满足阈值的命中清单；口径见 `MajorHazardLookback`。
+    func majorHazardLookbackHits(windowDays: Int = 180, threshold: Int = 3) -> [MajorHazardLookback.Hit] {
+        let hazards = (try? context.fetch(FetchDescriptor<Hazard>())) ?? []
+        return MajorHazardLookback.lookbackHits(
+            hazards: hazards, windowDays: windowDays, threshold: threshold, calendar: .current
+        )
+    }
+
+    // MARK: - 重大事故隐患判定表（853号令第17条）
+
+    /// 判定表全部条目，按展示顺序。目录从空开始，由用户维护（见模型文件头注释）。
+    func majorHazardCriteria() -> [MajorHazardCriterion] {
+        let descriptor = FetchDescriptor<MajorHazardCriterion>(
+            sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]
+        )
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    /// 新增一条判定条目，追加在末尾；`sourceNote` 留空按「待核对」处理。
+    @discardableResult
+    func addMajorHazardCriterion(text: String, sourceNote: String) -> Bool {
+        let trimmedText = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedText.isEmpty else { return false }
+        let trimmedNote = sourceNote.trimmingCharacters(in: .whitespacesAndNewlines)
+        let nextOrder = (majorHazardCriteria().map(\.sortOrder).max() ?? -1) + 1
+        context.insert(
+            MajorHazardCriterion(
+                text: trimmedText,
+                sourceNote: trimmedNote.isEmpty ? "待核对" : trimmedNote,
+                sortOrder: nextOrder
+            )
+        )
+        save()
+        return true
+    }
+
+    /// 删除一条判定条目。已经被某些历史隐患单勾过的条目照样允许删——那些单据按 id 留痕，
+    /// 不会因为条目本身被删就丢失「当时勾了什么」的记录。
+    func deleteMajorHazardCriterion(_ criterion: MajorHazardCriterion) {
+        context.delete(criterion)
+        save()
+    }
+
+    // MARK: - 月检报告（853号令第19条）
+
+    /// 全部月检报告，按周期倒序；`projectId` 传 nil 不筛工程。
+    func monthlyReports(projectId: String? = nil) -> [MonthlyInspectionReport] {
+        let all = (try? context.fetch(FetchDescriptor<MonthlyInspectionReport>(
+            sortBy: [SortDescriptor(\.periodStart, order: .reverse)]
+        ))) ?? []
+        guard let projectId else { return all }
+        return all.filter { $0.projectId == projectId }
+    }
+
+    /// 生成（或重新生成未签字版）某工程某自然月的报告。`projectId` 为 nil 代表「全部工程」。
+    @discardableResult
+    func generateMonthlyReport(projectId: String?, periodStart: Date, periodEnd: Date) throws -> MonthlyInspectionReport {
+        let name = projectId.flatMap { project(id: $0)?.name } ?? "全部工程"
+        let report = try monthlyReportGenerator.generate(
+            projectId: projectId, projectName: name,
+            periodStart: periodStart, periodEnd: periodEnd,
+            in: context, store: store, crypto: crypto
+        )
+        save()
+        return report
+    }
+
+    /// 签字固化：姓名 + 时间戳确认，重新落盘最终版 PDF 并算哈希。
+    func signMonthlyReport(_ report: MonthlyInspectionReport, signerName: String) throws {
+        let name = report.projectId.flatMap { project(id: $0)?.name } ?? "全部工程"
+        try monthlyReportGenerator.sign(
+            report, signerName: signerName, projectName: name,
+            in: context, store: store, crypto: crypto
+        )
+        save()
+    }
+
+    /// 解密读出某月检报告当前落盘的 PDF 明文，供预览/分享。
+    func monthlyReportPDFData(_ report: MonthlyInspectionReport) -> Data? {
+        monthlyReportGenerator.pdfData(for: report, store: store, crypto: crypto)
     }
 
     func sites(of projectId: String) -> [Site] { projectDirectory.sites(of: projectId, in: context) }

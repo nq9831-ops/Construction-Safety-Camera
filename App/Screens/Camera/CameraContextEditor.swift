@@ -66,8 +66,9 @@ struct CameraContextSheet: View {
     @Binding var itemName: String
     @Binding var categoryId: String
     @Binding var showProjectPicker: Bool
-    /// 当前栏目的常用检查项（内置在前、自定义在后）。
-    var suggestionNames: [String]
+    /// 当前栏目的常用检查项（内置在前、自定义在后），带着完整词条对象——
+    /// 匹配上时能显示排查范围/内容/方法/频次的只读说明行（853号令第15条）。
+    var suggestionItems: [ChecklistItem]
     /// 已输入的检查项不在词库里时，可以「存为常用」。
     var canSaveCommon: Bool
     var onSaveCommon: () -> Void
@@ -81,6 +82,21 @@ struct CameraContextSheet: View {
 
     private var trimmedItem: String {
         itemName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var suggestionNames: [String] {
+        suggestionItems.map(\.name)
+    }
+
+    /// 当前输入值命中词库里的哪一条——命中才有排查范围/内容/方法/频次可展示。
+    private var matchedItem: ChecklistItem? {
+        suggestionItems.first { $0.name == trimmedItem }
+    }
+
+    /// 四要素一个都没配置时不画这块空白——旧词条、未配置过的自定义词条本就该是这样。
+    private func hasInspectionInfo(_ item: ChecklistItem) -> Bool {
+        [item.scope, item.content, item.method].contains { !($0?.isEmpty ?? true) }
+            || item.frequency != nil
     }
 
     var body: some View {
@@ -112,6 +128,26 @@ struct CameraContextSheet: View {
                             .padding(.vertical, 2)
                         }
                         .accessibilityIdentifier("camera.itemSuggestions")
+                    }
+
+                    if let matchedItem, hasInspectionInfo(matchedItem) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if let scope = matchedItem.scope, !scope.isEmpty {
+                                Text("排查范围：\(scope)")
+                            }
+                            if let content = matchedItem.content, !content.isEmpty {
+                                Text("排查内容：\(content)")
+                            }
+                            if let method = matchedItem.method, !method.isEmpty {
+                                Text("排查方法：\(method)")
+                            }
+                            if let frequency = matchedItem.frequency {
+                                Text("排查频次：\(frequency.displayName)")
+                            }
+                        }
+                        .font(.system(size: 12))
+                        .foregroundStyle(CSToken.text2)
+                        .accessibilityIdentifier("camera.itemInspectionInfo")
                     }
                 } header: {
                     Text(env.profile().itemNameRequired ? "检查项（必填）" : "检查项")

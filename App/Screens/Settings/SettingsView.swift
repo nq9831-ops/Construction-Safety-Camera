@@ -145,6 +145,11 @@ struct SettingsView: View {
                 title: "录像静音", identifier: "settings.mute",
                 isOn: toggleBinding(\.micMuted)
             )
+            SettingsToggleRow(
+                color: CSToken.iconIndigo, symbol: "bell.badge.fill",
+                title: "巡查提醒", identifier: "settings.checklistReminder",
+                isOn: checklistReminderBinding
+            )
         }
     }
 
@@ -193,6 +198,18 @@ struct SettingsView: View {
     private var enabledFieldCount: Int {
         WatermarkFieldCatalog.sanitized(profile.watermarkFieldKeys)?.count
             ?? WatermarkFieldCatalog.labels.count
+    }
+
+    /// 打开后立即扫一遍当前逾期检查项补排提醒；关闭后撤掉全部待发提醒（不留残余）。
+    private var checklistReminderBinding: Binding<Bool> {
+        Binding(
+            get: { profile.checklistReminderEnabled },
+            set: { newValue in
+                profile.checklistReminderEnabled = newValue
+                env.save()
+                env.syncChecklistReminders()
+            }
+        )
     }
 
     // MARK: 隐私与安全
@@ -259,6 +276,12 @@ struct SettingsView: View {
                 SettingsRowLabel(color: CSToken.iconIndigo, symbol: "scalemass", title: "合规配备计算器")
             }
             .accessibilityIdentifier("settings.compliance")
+            NavigationLink {
+                MajorHazardCriteriaEditor()
+            } label: {
+                SettingsRowLabel(color: CSToken.iconPurple, symbol: "exclamationmark.octagon", title: "重大隐患判定表维护")
+            }
+            .accessibilityIdentifier("settings.majorCriteria")
         }
     }
 
