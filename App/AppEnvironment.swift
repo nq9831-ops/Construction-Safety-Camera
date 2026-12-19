@@ -46,6 +46,9 @@ struct CaptureDraft: Equatable {
     var isArchived: Bool = true
     /// 影像来源。拍照/录像默认 `.camera`；锁屏收件、（后续批次的）受控导入由调用方显式标。
     var provenance: CaptureProvenance = .camera
+    /// 隐患责任分包商 id（批次 B 隐患流转）：确认页选 `hazard`/`rectify_before`
+    /// 栏目时带上。nil = 不进隐患流转（快拍/普通栏目）。
+    var subcontractorID: String? = nil
 
     /// 水印首行的状态大字：有工程写「施工中」，没工程如实写「未命名工程」。
     var statusTitle: String {
@@ -191,7 +194,8 @@ struct CaptureIngest {
             watermarkFields: fields(for: draft, fieldOrder: layout.fieldOrder),
             watermarkLayout: layout,
             isArchived: draft.isArchived,
-            provenance: draft.provenance
+            provenance: draft.provenance,
+            subcontractorID: draft.subcontractorID
         )
     }
 
@@ -227,7 +231,8 @@ struct CaptureIngest {
             heading: draft.heading,
             weatherText: draft.weatherText,
             isArchived: draft.isArchived,
-            provenance: draft.provenance
+            provenance: draft.provenance,
+            subcontractorID: draft.subcontractorID
         )
         let result = try videoPipeline.persist(input, in: context)
         // 与照片同一通知：自动备份只认「有新内容入库」这一件事。
@@ -628,6 +633,109 @@ final class AppEnvironment: ObservableObject {
         guard let id else { return nil }
         let descriptor = FetchDescriptor<Project>(predicate: #Predicate { $0.id == id })
         return (try? context.fetch(descriptor))?.first
+    }
+
+    // MARK: - 分包商与隐患（批次 B 隐患闭环）
+
+    /// 某工程名下的分包商（在册在前、清退在后，供隐患派单选择）。
+    func subcontractors(of projectId: String?) -> [Subcontractor] {
+        guard let projectId else { return [] }
+        let descriptor = FetchDescriptor<Subcontractor>(
+            predicate: #Predicate { $0.project?.id == projectId },
+            sortBy: [SortDescriptor(\.name)]
+        )
+        let all = (try? context.fetch(descriptor)) ?? []
+        return all.sorted { lhs, rhs in
+            if lhs.status != rhs.status { return lhs.status == .onRecord }
+            return lhs.name < rhs.name
+        }
+    }
+
+    func subcontractor(id: String?) -> Subcontractor? {
+        guard let id else { return nil }
+        var descriptor = FetchDescriptor<Subcontractor>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    /// 工程的默认责任分包商（界面选择状态，存 UserDefaults 不进库）。
+    func defaultSubcontractorId(for projectId: String?) -> String? {
+        guard let projectId else { return nil }
+        return UserDefaults.standard.string(forKey: Self.defaultSubcontractorKey(projectId))
+    }
+
+    /// 设默认责任分包商（nil = 清除）。
+    func setDefaultSubcontractorId(_ id: String?, for projectId: String?) {
+        guard let projectId else { return }
+        let key = Self.defaultSubcontractorKey(projectId)
+        if let id {
+            UserDefaults.standard.set(id, forKey: key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+    }
+
+    private static func defaultSubcontractorKey(_ projectId: String) -> String {
+        "cscamera.defaultSubcontractorId.\(projectId)"
+    }
+
+    /// 隐患库（台账用）：未删除归属过滤交给界面，这里按签发时间倒序。
+    func hazards() -> [Hazard] {
+        let descriptor = FetchDescriptor<Hazard>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
+        return (try? context.fetch(descriptor)) ?? []
+    }
+
+    func hazard(id: String) -> Hazard? {
+        var descriptor = FetchDescriptor<Hazard>(predicate: #Predicate { $0.id == id })
+        descriptor.fetchLimit = 1
+        return (try? context.fetch(descriptor))?.first
+    }
+
+    /// 发起隐患（拍摄确认页保存时调用）：`HazardFlow.issue` 的 App 层壳——
+    /// 签发人取当前拍摄人、签发时刻取校准后的当下，落库即排超期提醒。
+    @discardableResult
+    func issueHazard(
+        for capture: Capture,
+        subcontractor: Subcontractor?,
+        content: String? = nil,
+        deadline: Date?
+    ) -> Hazard? {
+        let inspector = profile().inspectorName
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        do {
+            let hazard = try HazardFlow.issue(
+                for: capture,
+                subcontractor: subcontractor,
+                content: content,
+                deadline: deadline,
+                issuedBy: inspector.isEmpty ? nil : inspector,
+                now: TimeSync.now(),
+                in: context
+            )
+            save()
+            HazardReminderScheduler.shared.syncReminder(for: hazard)
+            return hazard
+        } catch {
+            lastError = "隐患发起失败：\(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    /// 状态流转（确认页/详情页共用守门人）：状态机裁决通过才落库并同步提醒。
+    @discardableResult
+    func transitionHazard(_ hazard: Hazard, to status: HazardStatus, reviewResult: String? = nil) -> Bool {
+        guard HazardStateMachine.canTransition(from: hazard.status, to: status) else {
+            lastError = "不允许的状态流转：\(hazard.status.rawValue) → \(status.rawValue)"
+            return false
+        }
+        hazard.status = status
+        if status == .closed || status == .open {
+            hazard.reviewedAt = TimeSync.now()
+            hazard.reviewResult = reviewResult
+        }
+        save()
+        HazardReminderScheduler.shared.syncReminder(for: hazard)
+        return true
     }
 
     func site(id: String?) -> Site? {
