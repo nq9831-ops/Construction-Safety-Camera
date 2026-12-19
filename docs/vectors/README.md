@@ -1,10 +1,11 @@
 # 备份格式测试向量（v1）
 
 配套 `docs/backup-format-spec-v1.md` §9。全部样本由仓库内 `csc-vectors` 可执行目标
-（`Sources/csc-vectors/main.swift`）调用 **CSCore 的真实格式层**
-（`BackupManifest` / `KeyWrapEnvelope` / `LibraryPayload` / `FileCrypto` /
-`BackupKeyWrapper` / `BackupHashing`）生成，生成器内置自检（解封、解密、哈希校验
-逐项断言通过后才写盘）。
+（`Sources/csc-vectors/main.swift`）生成：清单/信封/快照结构与哈希走 **CSCore 的真实格式层**
+（`BackupManifest` / `KeyWrapEnvelope` / `LibraryPayload` / `BackupHashing`），
+GCM 加密为逐字节可复现使用按标签派生的固定 nonce（combined 形态与 `FileCrypto` 一致），
+生成器内置自检用 `FileCrypto` 解密、`BackupKeyWrapper` 解封、`BackupVerifier` 校验
+逐项通过后才写盘。
 
 再生成：仓库根目录执行 `swift run csc-vectors`（会整目录重写 `docs/vectors/`）。
 
@@ -29,9 +30,12 @@
 | manifest createdAt | `2025-10-09T09:18:20Z` | |
 | deviceName / appVersion | `vector-source-iphone` / `0.1.0 (1)` | |
 
-**可复现性与随机性**：PBKDF2 派生是确定性的（KEK 十六进制值可逐位复现）；
-GCM nonce 每次生成随机，因此**密文字节不可逐位重现**——实现方校验的是
-仓库里冻结样本的自洽性（下方每条期望值都对应当前冻结文件）。
+**可复现性与随机性**：PBKDF2 派生是确定性的（KEK 十六进制值可逐位复现）。
+为了让仓库冻结样本可重复重跑，**向量生成器**对 GCM nonce 取按加密标签派生的固定
+12 字节（`SHA256(label)` 前 12 字节），并让库快照明文按 `sortedKeys` 编码——
+因此同一份生成器代码连续运行两次产出逐字节相同的样本（`git diff` 干净）。
+生产实现（`FileCrypto` / `BackupKeyWrapper`）**必须**每次随机生成 nonce，绝不重用；
+固定 nonce 只存在于测试向量生成器。下方每条期望值都对应当前冻结文件。
 
 ## 目录结构
 
@@ -77,9 +81,9 @@ plaintext/                解密参照（密文用 Ks 解密后应与这些文�
 | 实体 | 条数 | 要点 |
 |---|---|---|
 | categories | 9 | 九栏目（`daily_patrol`…`civilized_construction`，中文名与 App 端展示一致） |
-| projects / sites | 1 / 1 | `厦沙高速` / `基坑东侧`（24.79, 118.08） |
+| projects / sites | 1 / 1 | `厦沙高速` / `基坑东侧`（24.79, 118.08）；ProjectDTO 配置字段全量非默认：`scale=large`、`fullTitle=中铁十二局集团厦沙高速项目部`、`noticePrefix=厦沙安字第`、`departmentName=安全质量部`、`parentCompanyTitle=中铁十二局集团第一工程有限公司` |
 | templates / watermarkRules | 1 / 1 | 规则挂模板 id `tpl-vector-1` |
-| captures | 2 | `cap-vector-photo`（hazard，已归档，挂 2 个标签，带 8×8 PNG 小地图瓦片）；`cap-vector-video`（daily_patrol，**待归档** `isArchived=false`） |
+| captures | 2 | `cap-vector-photo`（hazard，已归档，挂 2 个标签，带 8×8 PNG 小地图瓦片，`provenance=camera`，`subcontractorID` 缺省）；`cap-vector-video`（daily_patrol，**待归档** `isArchived=false`，`provenance=imported`，`subcontractorID` 缺省） |
 | photos | 2 | 照片 role=`cover`；视频 role=`video`、`durationSeconds=12.5` |
 | fileAssets | 6 | 每媒体 3 行：original / watermarked（密文）+ thumb（明文，**不进 files/**，只有资产行） |
 | tags | 2 | 多对多由 `CaptureDTO.tagIds` 单侧表达 |
@@ -88,8 +92,9 @@ plaintext/                解密参照（密文用 Ks 解密后应与这些文�
 | checklistItems | 60 | 直接取 CSCore `BuiltInChecklist.items`（与真机装机补种同源） |
 | （三个新 section） | 无 | 顶层**没有** `subcontractors` / `subcontractorOfficers` / `hazards` 键——nil 走 encodeIfPresent 省略，同「旧备份」形态 |
 
-注：`library-case-2.json` 与上一版冻结样本相比**键序不同**（紧凑 JSON 键序不作承诺，
-规范 §5），逐键内容相同；三个新 section 键缺失。
+注：`library-case-2.json` 相对上一版冻结样本新增了 `projects[].scale/fullTitle/noticePrefix/departmentName/parentCompanyTitle`
+与 `captures[].provenance`（`cap-vector-video` 的 `subcontractorID` 为 nil 故省略键）；
+当前实现按 `sortedKeys` 输出（键序仍不作承诺，规范 §5）。三个新 section 键缺失。
 
 期望中间值（当前冻结样本）：
 
@@ -99,19 +104,19 @@ plaintext/                解密参照（密文用 Ks 解密后应与这些文�
 | `plaintext/photo-watermarked.jpg` | 865 | `f0d4682f716de95a3e398f338854bb93a45fd5b67fe2f549d739bf4a2f95d9b2` |
 | `plaintext/video-original.bin` | 2048 | `4dddad41ecee95591e3897bda624cc97436c5c6ff92879ef0fe961cf4b870258` |
 | `plaintext/video-watermarked.bin` | 4096 | `c0f238bbcae8dfb3b7ee3a7fcb98c566b37174bbe62a79ac03b929131babe27a` |
-| `plaintext/library-case-2.json` | 13680 | `30a6e009533e3b9af2c66fdb2dcb379b7702a564e525ed69d8f10df144911655` |
-| `library.enc`（密文） | 13708 | `8e54b46efce321121d93055056e61625502e8514f6f4501988fa8ad1fa1d62d2` |
-| `files/Photos/original/cap-vector-photo.enc` | 850 | `81b055fa366cc3c79bce8e092f701bead290a2f9b70d7977d5c5e5dabbc76a87` |
-| `files/Photos/watermarked/cap-vector-photo.enc` | 893 | `0c2b64708b0077f470386a4ae849f640e24dfd54413e4363ae16a3180f4989d3` |
-| `files/Videos/cap-vector-video.enc` | 2076 | `538a660a93d22849279c581d78ba4cab579a81d110285e06dca54a7122ca2e50` |
-| `files/Videos/cap-vector-video-wm.enc` | 4124 | `887993c2be38dcde26baad3cbec79f98bfe3596da6136dac3f950a0e256071af` |
+| `plaintext/library-case-2.json` | 13936 | `19aa2ec2e507d0887fe64d68ec9bfa8876e59a1fd0083b1c864d35a04e8680fa` |
+| `library.enc`（密文） | 13964 | `d3ff0583dd997b987a5cfe9505add31f6911228d884953814890b25bf6a29c1b` |
+| `files/Photos/original/cap-vector-photo.enc` | 850 | `4b0a6e5e1669d102910048e90cf79e2967ce5d1036a66c823d7c2b2338cb3a7c` |
+| `files/Photos/watermarked/cap-vector-photo.enc` | 893 | `310b6d5e76b3b7bbfd716accd96f07f30d7a81645a0f1b3ff04d752533ea1dfa` |
+| `files/Videos/cap-vector-video.enc` | 2076 | `8ac1a8d8664037413e31218cc07b27d55dd4b70ad0a9ab6697dd813b177c8623` |
+| `files/Videos/cap-vector-video-wm.enc` | 4124 | `db58510b9d4ca0228f613aed2e0f7fa892cd20834b8c2f9964c7c40b33ee6fac` |
 
 验证步骤（实现方）：
 1. 清单 4 条 `files[].sha256` == 上表 4 个媒体密文实算 SHA-256（小写 hex）；
 2. `key.wrap`：盐解 base64 + 密码 + 600000 → 必须得到 KEK `2868…39ac`；
    用 KEK 对 `wrapped` 做 AES-256-GCM 开封（combined：nonce 前 12 / tag 末 16，无 AAD）
    → 明文 == Ks `0102…1f20`；
-3. `library.enc` 用 Ks 解密 → 字节 == `plaintext/library-case-2.json`（13680 字节）；
+3. `library.enc` 用 Ks 解密 → 字节 == `plaintext/library-case-2.json`（13936 字节）；
 4. 4 个媒体密文用 Ks 解密 → 分别等于 `plaintext/` 下 4 个参照文件；
 5. `PhotoDTO.originalHash` == 对应明文的 SHA-256（如照片原图 `8433…3a8f`）。
 
@@ -128,8 +133,8 @@ plaintext/                解密参照（密文用 Ks 解密后应与这些文�
 
 - 与 case-2 相同的清单（`files[0].sha256` 仍是完好密文的哈希），但
   `files/Photos/original/cap-vector-photo.enc` 的**第 0 字节被翻转**（`^= 0x01`）。
-- 期望：该文件复算 SHA-256 = `676806d05031da769e6b8aedd6eab2368584c7fa9a6ee09feae5098d845fafaf`
-  ≠ 清单登记的 `81b0…6a87` → 如实报告「校验失败」（给出期望/实际哈希），
+- 期望：该文件复算 SHA-256 = `d4798a9d24a4cb37970d68711ec2e98f89c4dde3b93e2daf2b9dc5642024942c`
+  ≠ 清单登记的 `4b0a…3a7c` → 如实报告「校验失败」（给出期望/实际哈希），
   **继续处理其余 3 个文件**，绝不静默跳过；该文件不落地。
 - 其余 3 个媒体文件与 library.enc 仍应全部通过（可与 case-2 的期望值逐项对照）。
 
@@ -149,9 +154,9 @@ plaintext/                解密参照（密文用 Ks 解密后应与这些文�
 
 | 实体 | 条数 | 要点 |
 |---|---|---|
-| projects | 1 | `proj-vector-1` 厦沙高速 |
+| projects | 1 | `proj-vector-1` 厦沙高速；ProjectDTO 配置字段全部缺省（`scale`/`fullTitle`/`noticePrefix`/`departmentName`/`parentCompanyTitle` 键省略，恢复按默认值） |
 | categories | 9 | 九栏目全集（记录的 categoryId 引用它们） |
-| captures | 2 | `cap-vector-before`（rectify_before）/ `cap-vector-after`（rectify_after） |
+| captures | 2 | `cap-vector-before`（rectify_before，`provenance=lockscreen`，`subcontractorID=sub-vector-1`）/ `cap-vector-after`（rectify_after，`provenance=camera`，`subcontractorID=sub-vector-1`） |
 | photos | 2 | role=`before` / role=`after`，`originalHash` = 对应明文 SHA-256 |
 | fileAssets | 4 | 每媒体 2 行（original / watermarked，密文），无 thumb 行 |
 | subcontractors | 2 | `sub-vector-1` 在册（workerCount=120，挂 proj-vector-1）；`sub-vector-2` 清退（`discharged`，workerCount=0） |
@@ -166,27 +171,29 @@ plaintext/                解密参照（密文用 Ks 解密后应与这些文�
 | `plaintext/hazard-before-watermarked.jpg` | 861 | `f088e41c95595724d931a1cf9a66120696bba0c2f0d72d9ac7e7ef78d96c6155` |
 | `plaintext/hazard-after-original.jpg` | 822 | `68711f67d5970fd8eceb67370de6f77473999f32025064c8514a8f3699439a0a` |
 | `plaintext/hazard-after-watermarked.jpg` | 865 | `05c7836307f6db67124840091cd2d8f612e143f6141b7df1cbe7293db90fa66c` |
-| `plaintext/library-case-5.json` | 4163 | `1683a6820ae5e2998f2a0cfb8f565c92a789d9dc527cb387e4a5ad38b62d9afb` |
-| `library.enc`（密文） | 4191 | `ace63cf0e22adb44b1d19f229c9bfa255003bec83370f66c55c4ae62e1b9cfd2` |
-| `files/Photos/original/cap-vector-before.enc` | 853 | `ac55dd237251c3d447ad90d33f9a05306639f9b623f67cd7e3c38d2cb16ba766` |
-| `files/Photos/watermarked/cap-vector-before.enc` | 889 | `20b51727dfc31f61c4ba0fa1146214e11931c5f16320eac4a0fddd22bee8455a` |
-| `files/Photos/original/cap-vector-after.enc` | 850 | `57b913166d40357b40b4025817ad1583a4527525aa9fcf80df62c8a063b2bb1e` |
-| `files/Photos/watermarked/cap-vector-after.enc` | 893 | `b18b0a080fff3e790536a1d8f5472ec4968f9e9c3cc904d083918d6483805a3f` |
+| `plaintext/library-case-5.json` | 4277 | `49e26f6e7b5ab8054e554403318c62cf3ea26c767edf2b700724ac8fecf04ad5` |
+| `library.enc`（密文） | 4305 | `fccaeeb00dffbdd33942fae144aa8ece9e7e98cc9f638a571db952c31b32e61e` |
+| `files/Photos/original/cap-vector-before.enc` | 853 | `3f732e939cf9e97630e7dfee6dce9d1651b62288e5bb29dc5b09b25ca0a2f389` |
+| `files/Photos/watermarked/cap-vector-before.enc` | 889 | `c2bd9a0048d4ae551b7bac621a665f069ae91f98193c56d9a0ab061c9ba6dd63` |
+| `files/Photos/original/cap-vector-after.enc` | 850 | `51a7051e3274401107d1dacccd752e6938c08eb1c7c9b030a030a7f26a5cdc07` |
+| `files/Photos/watermarked/cap-vector-after.enc` | 893 | `14faafc20a50a266f5dc7eb9b8b51cb966ec791f3484e12537dae8727fe41e0f` |
 
 验证步骤（实现方，与 case-2 同法）：
 1. 清单 4 条 `files[].sha256` == 上表 4 个媒体密文实算 SHA-256；
-2. `library.enc` 用 Ks 解密 → 字节 == `plaintext/library-case-5.json`（4163 字节）；
+2. `library.enc` 用 Ks 解密 → 字节 == `plaintext/library-case-5.json`（4277 字节）；
 3. 4 个媒体密文用 Ks 解密 → 分别等于 `plaintext/` 下 4 个参照文件；
 4. 解析快照：`subcontractors=2` / `subcontractorOfficers=2` / `hazards=1`，
    隐患的 `beforeCaptureIds`/`afterCaptureIds` 指向同快照内的记录 id；
+   两条记录的 `provenance` 分别为 `lockscreen`/`camera`、`subcontractorID` 均为 `sub-vector-1`；
+   `projects[0]` 的配置字段键省略（按默认值恢复：`scale=small`、`noticePrefix=安字第`、`departmentName=安质部`）；
    合并恢复后 `recordCount` 复算 = 23。
 
 ## 覆盖矩阵
 
 | 向量 | 清单解析 | 密钥封装 | 媒体解密 | 库快照解析 | 失败路径 |
 |---|---|---|---|---|---|
-| case-1 | files=[]、recordCount=0 | ✓ | 无 | 空数组、无 userProfile 键、无三个新 section 键（旧备份形态） | — |
-| case-2 | 4 条目、全集实体 | ✓ | 照片+视频 | 12 实体、多对多、枚举、base64 瓦片 | — |
+| case-1 | files=[]、recordCount=0 | ✓ | 无 | 空数组、无 userProfile 键、无三个新 section 键（旧备份形态；无工程/记录故新 DTO 键也缺省） | — |
+| case-2 | 4 条目、全集实体 | ✓ | 照片+视频 | 12 实体、多对多、枚举、base64 瓦片、Project 配置全字段、Capture provenance=camera/imported | — |
 | case-3 | — | 错误密码 → wrongPassword | — | — | ✓（解封失败） |
 | case-4 | 哈希比对 | — | — | — | ✓（校验失败） |
-| case-5 | 4 条目 | ✓ | 整改前/后照片 | 15 实体、三个新 section、隐患证据 id 引用、双状态枚举 | — |
+| case-5 | 4 条目 | ✓ | 整改前/后照片 | 15 实体、三个新 section、隐患证据 id 引用、双状态枚举、Capture provenance=lockscreen/camera + subcontractorID、Project 配置键缺省 | — |

@@ -282,10 +282,14 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 - 「键缺失」与「显式 null」同义（§3.3 全局约定 2），读端同等对待；
 - 何时才需要 bump：只有当读端必须做**转换**（改字段名、拆分结构、语义变更）时才递增
   版本并在读端为新旧版本分别写转换逻辑。纯追加可省略字段永远不 bump。
+- 同一策略适用于 DTO 级追加字段（`CaptureDTO.provenance` / `CaptureDTO.subcontractorID`、
+  `ProjectDTO` 的配置字段）：全部可选、旧备份无键解码为 nil、恢复端按模型默认值补齐，
+  `schemaVersion` 仍为 1。
 
 结构约定：
-- **键序不作承诺**：紧凑 JSON、无 sortedKeys，同一实现两次编码的键序也可能不同
-  ——读端必须按 JSON 对象解析，**不许按字节比对明文**（密文哈希对密文算，见 §6.1）。
+- **键序不作承诺**：紧凑 JSON（当前 iOS 实现为 `sortedKeys`，键序稳定仅便于导出比对
+  与测试向量逐字节复现）；键序仍不是契约——读端必须按 JSON 对象解析，
+  **不许按字节比对明文**（密文哈希对密文算，见 §6.1）。
 - **可选字段省略键，不写 `null`**：全部 `X \| null` 字段（含顶层 `userProfile` 与三个
   可省略 section）在无值时整个键不存在。读端把「键缺失」与「显式 null」同等对待。
 - **关系一律用 id 表达**，不嵌套子对象：`projectId` / `siteId` / `categoryId` / `templateId` /
@@ -307,6 +311,14 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `id` | String | |
 | `name` | String | 工程名 |
 | `createdAt` | String(ISO-8601) | |
+| `scale` | String \| null | 规模档位枚举（模型 `Project.scale`，落库 `scaleRaw`；§5.2）：`small` / `medium` / `large` / `super`；null/缺省 = `small`（未设定） |
+| `fullTitle` | String \| null | 项目部全称（文书抬头）；null = 未填，文书缺省用 `name` |
+| `noticePrefix` | String \| null | 通知单编号前缀；null/缺省 = `"安字第"` |
+| `departmentName` | String \| null | 项目部安全管理部门名；null/缺省 = `"安质部"` |
+| `parentCompanyTitle` | String \| null | 子公司抬头；null = 未填 |
+
+> 后五个配置字段为批次 A 追加的可选字段：旧备份无键/显式 null 解码为 nil，恢复端按
+> 上表默认值补齐；缺键 = 默认值（比对本机已有工程时按补齐后的语义比较，不误报冲突）。
 
 **SiteDTO**
 
@@ -372,6 +384,8 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `deletedAt` | String(ISO-8601) \| null | 回收站时刻；null = 正常可见 |
 | `isArchived` | Bool | `false` = 待归档 |
 | `tagIds` | Array\<String\> | 挂的标签 id（多对多单侧表达，导出时升序） |
+| `provenance` | String \| null | 影像来源枚举（模型 `Capture.provenance`，落库 `provenanceRaw`；§5.2）：`camera` / `lockscreen` / `imported`；null/缺省 = `camera`（旧备份无键按实拍恢复） |
+| `subcontractorID` | String \| null | 隐患责任单位（分包商）id，索引语义（同 `projectId`，不要求分包商在快照里）；null = 未指定 |
 
 **PhotoDTO**
 
@@ -496,6 +510,8 @@ DTO 存的是**字符串 raw 值**，不是整数索引。读端遇到未知 raw
 | `ThemeMode`（UserProfileDTO.themeModeRaw） | `system` `light` `dark` | 按 `system` 处理 |
 | `SubcontractorStatus`（SubcontractorDTO.statusRaw） | `on_record` `discharged` | 按 `on_record` 处理 |
 | `HazardStatus`（HazardDTO.statusRaw） | `open` `pending_review` `closed` `overdue` `major` | 按 `open` 处理（`closed` 为终态，仅由业务流转产生，恢复端只按 raw 原样落库） |
+| `CaptureProvenance`（CaptureDTO.provenance） | `camera` `lockscreen` `imported` | 按 `camera` 处理 |
+| `ProjectScale`（ProjectDTO.scale） | `small` `medium` `large` `super`（超大型 raw 为 `super`） | 按 `small` 处理 |
 
 内置栏目 id（`BuiltInCategory.rawValue`，`CategoryDTO.id` / `categoryId` 引用它们）：
 
@@ -674,10 +690,14 @@ library.enc ──Ks 解密──▶ 快照 JSON ──按 id 合并──▶ �
 | 向量 | 覆盖 |
 |---|---|
 | `case-1-empty-library` | 空库备份（recordCount = 0，files = []；三个新 section 键整个缺失——正是「旧备份」形态） |
-| `case-2-photo-video` | 1 照片记录 + 1 视频记录 + 工程/地点/栏目/标签/审计/配置/词条全套关系 |
+| `case-2-photo-video` | 1 照片记录 + 1 视频记录 + 工程/地点/栏目/标签/审计/配置/词条全套关系；ProjectDTO 配置五字段全量非默认；Capture `provenance=camera/imported`、`subcontractorID` 缺省 |
 | `case-3-wrong-password` | 错误密码失败路径（GCM 认证失败 → 统一按密码错误报） |
 | `case-4-corrupted-file` | 密文翻转一个字节 → 哈希校验失败如实报告 |
-| `case-5-subcontractor-hazard` | 批次 A 三实体全字段：2 分包商（在册/清退）+ 2 安全员（持证/未持证）+ 1 隐患（编号/时限/五要素/整改前后 Capture 引用）+ 证据媒体 |
+| `case-5-subcontractor-hazard` | 批次 A 三实体全字段：2 分包商（在册/清退）+ 2 安全员（持证/未持证）+ 1 隐患（编号/时限/五要素/整改前后 Capture 引用）+ 证据媒体；Capture `provenance=lockscreen/camera`、`subcontractorID=sub-vector-1`；ProjectDTO 配置键缺省（旧形态） |
+
+> 全部向量样本可逐字节复现（生成器对 GCM nonce 使用按标签派生的固定值、快照明文按
+> `sortedKeys` 编码，仅用于测试向量；生产加密必须每次随机 nonce）。期望哈希与字节数
+> 以 `docs/vectors/README.md` 为准。
 
 明文样本（解密后应逐字节等于的参照）与逐文件哈希见同目录 `plaintext/` 与 README。
 
@@ -716,6 +736,8 @@ Windows 验真器 / Android / 鸿蒙拍摄端按此自验，全部打勾才算�
 - [ ] 「键缺失 = 显式 null = 无值」三条路都测过；无 profile 的包顶层没有 `userProfile` 键
 - [ ] 旧备份（无 `subcontractors` / `subcontractorOfficers` / `hazards` 三个键）照常恢复；
       新备份的三个键被旧实现忽略；恢复旧备份不删本机已有的新实体数据
+- [ ] 旧备份缺 `CaptureDTO.provenance` / `subcontractorID`、`ProjectDTO` 配置字段键（或显式 null）
+      照常解码为 nil 并按默认值恢复（`camera` / `small` / `安字第` / `安质部`）；新备份的追加键被旧实现忽略
 - [ ] `\/` 转义（Apple 输出特征）能正常解析
 - [ ] §5.1 全部 DTO 字段可解析；`mapTileData` 等 base64 字段正确解码
 - [ ] §5.2 枚举 raw 值对照正确，未知 raw 值按回落处理

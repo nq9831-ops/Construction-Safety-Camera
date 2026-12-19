@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import CSCore
 import Foundation
 import ImageIO
@@ -11,10 +12,10 @@ import ImageIO
 //
 // 运行：swift run csc-vectors   （在仓库根目录执行，输出写 docs/vectors/）
 //
-// 确定性约定：密钥、盐、密码、日期、id、媒体明文全部取固定值，因此
-// manifest.json / library.enc 明文 / key.wrap 的盐与迭代完全可复现；
-// GCM nonce 每次运行随机，密文字节会变——以「仓库里冻结的那一份」为准，
-// 实现方校验的是样本内部自洽（哈希、解密、派生），不是逐字节重现。
+// 确定性约定：密钥、盐、密码、日期、id、媒体明文全部取固定值；GCM nonce 由
+// 加密标签派生固定 12 字节（仅向量生成器如此，生产 FileCrypto / BackupKeyWrapper
+// 每次随机生成 nonce、绝不重用）。因此整套样本逐字节可复现：重复运行生成器
+// 应得到与仓库冻结样本完全一致的字节（git diff 干净）。
 
 // MARK: 固定参数（README.md 与规范同步）
 
@@ -29,6 +30,31 @@ let wrongPassword = "wrong-password"
 /// 固定盐（0x00…0x1F，32 字节）。真实 App 每次封装随机生成；向量用固定值让 KEK 可复现。
 let salt = Data((0x00...0x1F))
 let iterations = BackupKeyWrapper.defaultIterations // 600_000
+
+// MARK: 向量专用确定性加密（固定 nonce，仅用于可重复冻结样本）
+
+let masterSymmetricKey = SymmetricKey(data: masterKey)
+
+/// 由标签派生固定 12 字节 nonce（SHA-256 前 12 字节）。标签在全套生成流程内唯一。
+func vectorNonce(_ label: String) throws -> AES.GCM.Nonce {
+    let digest = SHA256.hash(data: Data(label.utf8))
+    return try AES.GCM.Nonce(data: Data(digest.prefix(12)))
+}
+
+/// 用主密钥 Ks 加密并输出 AES-GCM combined（与 `FileCrypto.encrypt` 同形态）。
+func vectorEncrypt(_ plaintext: Data, label: String) throws -> Data {
+    let sealed = try AES.GCM.seal(plaintext, using: masterSymmetricKey, nonce: try vectorNonce(label))
+    guard let combined = sealed.combined else { throw FileCryptoError.sealFailed }
+    return combined
+}
+
+/// 用封装密钥 KEK 封装主密钥，输出与 `BackupKeyWrapper.wrap` 同形态的信封。
+func vectorWrapEnvelope(wrapKey: Data, label: String) throws -> KeyWrapEnvelope {
+    let sealed = try AES.GCM.seal(
+        masterKey, using: SymmetricKey(data: wrapKey), nonce: try vectorNonce(label))
+    guard let combined = sealed.combined else { throw BackupKeyError.pbkdf2Failed }
+    return KeyWrapEnvelope(iterations: iterations, salt: salt, wrapped: combined)
+}
 
 let deviceName = "vector-source-iphone"
 let appVersion = "0.1.0 (1)"
@@ -170,7 +196,13 @@ for group in BuiltInChecklist.items {
 
 let richPayload = LibraryPayload(
     exportedAt: exportedAt,
-    projects: [ProjectDTO(id: "proj-vector-1", name: "厦沙高速", createdAt: d1)],
+    projects: [ProjectDTO(
+        id: "proj-vector-1", name: "厦沙高速", createdAt: d1,
+        scale: .large,
+        fullTitle: "中铁十二局集团厦沙高速项目部",
+        noticePrefix: "厦沙安字第",
+        departmentName: "安全质量部",
+        parentCompanyTitle: "中铁十二局集团第一工程有限公司")],
     sites: [SiteDTO(id: "site-vector-1", name: "基坑东侧", lat: 24.79, lng: 118.08, projectId: "proj-vector-1")],
     categories: categoryNames.enumerated().map { index, entry in
         CategoryDTO(id: entry.0.rawValue, name: entry.1, sortOrder: index)
@@ -190,7 +222,8 @@ let richPayload = LibraryPayload(
             addressCache: "厦门市同安区S206(云洋路)", note: nil, altitude: 32, heading: 137,
             locationAccuracy: 5, weatherText: "晴 29°C", mapTileData: mapTile,
             deletedAt: nil, isArchived: true,
-            tagIds: ["tag-vector-1", "tag-vector-2"]),
+            tagIds: ["tag-vector-1", "tag-vector-2"],
+            provenance: .camera, subcontractorID: nil),
         CaptureDTO(
             id: "cap-vector-video", projectId: "proj-vector-1", siteId: "site-vector-1",
             categoryId: BuiltInCategory.dailyPatrol.rawValue, templateId: nil,
@@ -198,7 +231,8 @@ let richPayload = LibraryPayload(
             capturedAt: d3, lat: 24.79, lng: 118.08,
             addressCache: "厦门市同安区S206(云洋路)", note: nil, altitude: nil, heading: nil,
             locationAccuracy: nil, weatherText: nil, mapTileData: nil,
-            deletedAt: nil, isArchived: false, tagIds: []),
+            deletedAt: nil, isArchived: false, tagIds: [],
+            provenance: .imported, subcontractorID: nil),
     ],
     photos: [
         PhotoDTO(
@@ -270,7 +304,8 @@ let case5Payload = LibraryPayload(
             capturedAt: d9, lat: 24.79, lng: 118.08,
             addressCache: "厦门市同安区S206(云洋路)", note: nil, altitude: nil, heading: nil,
             locationAccuracy: nil, weatherText: nil, mapTileData: nil,
-            deletedAt: nil, isArchived: true, tagIds: []),
+            deletedAt: nil, isArchived: true, tagIds: [],
+            provenance: .lockscreen, subcontractorID: "sub-vector-1"),
         CaptureDTO(
             id: "cap-vector-after", projectId: "proj-vector-1", siteId: nil,
             categoryId: BuiltInCategory.rectifyAfter.rawValue, templateId: nil,
@@ -278,7 +313,8 @@ let case5Payload = LibraryPayload(
             capturedAt: d10, lat: 24.79, lng: 118.08,
             addressCache: "厦门市同安区S206(云洋路)", note: nil, altitude: nil, heading: nil,
             locationAccuracy: nil, weatherText: nil, mapTileData: nil,
-            deletedAt: nil, isArchived: true, tagIds: []),
+            deletedAt: nil, isArchived: true, tagIds: [],
+            provenance: .camera, subcontractorID: "sub-vector-1"),
     ],
     photos: [
         PhotoDTO(
@@ -349,7 +385,8 @@ let crypto = try FileCrypto(keyData: masterKey)
 
 func buildPackage(
     _ payload: LibraryPayload,
-    media: [(relPath: String, plain: Data)]
+    media: [(relPath: String, plain: Data)],
+    label: String
 ) throws -> (
     manifestData: Data, envelopeData: Data, libraryCipher: Data, payloadData: Data,
     entries: [BackupFileEntry], media: [(relPath: String, cipher: Data)]
@@ -357,10 +394,10 @@ func buildPackage(
     // 快照明文只编码一次：encoded() 不设 sortedKeys，两次调用键序不作承诺——
     // 加密用的明文与写进 plaintext/ 的参照必须是同一份字节。
     let payloadData = try payload.encoded()
-    let libraryCipher = try crypto.encrypt(payloadData)
+    let libraryCipher = try vectorEncrypt(payloadData, label: "\(label)/library.enc")
 
     let ciphers: [(String, Data)] = try media.map { relPath, plain in
-        (relPath, try crypto.encrypt(plain))
+        (relPath, try vectorEncrypt(plain, label: "\(label)/\(relPath)"))
     }
     let entries = ciphers.map { relPath, cipher in
         BackupFileEntry(
@@ -370,8 +407,7 @@ func buildPackage(
     let manifest = BackupManifest(
         createdAt: manifestCreatedAt, deviceName: deviceName, appVersion: appVersion,
         recordCount: payload.recordCount, files: entries)
-    let envelope = try BackupKeyWrapper.wrap(
-        masterKey: masterKey, wrapKey: kek, salt: salt, iterations: iterations)
+    let envelope = try vectorWrapEnvelope(wrapKey: kek, label: "\(label)/key.wrap")
     return (
         try manifest.encoded(), try envelope.encoded(), libraryCipher, payloadData, entries,
         ciphers.map { ($0.0, $0.1) }
@@ -391,9 +427,9 @@ let case5Media: [(relPath: String, plain: Data)] = [
     (afterRelWatermarked, hazardAfterWatermarkedPlain),
 ]
 
-let case1 = try buildPackage(emptyPayload, media: [])
-let case2 = try buildPackage(richPayload, media: case2Media)
-let case5 = try buildPackage(case5Payload, media: case5Media)
+let case1 = try buildPackage(emptyPayload, media: [], label: "case-1")
+let case2 = try buildPackage(richPayload, media: case2Media, label: "case-2")
+let case5 = try buildPackage(case5Payload, media: case5Media, label: "case-5")
 
 // MARK: 写盘
 
