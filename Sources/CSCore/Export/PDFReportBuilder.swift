@@ -44,13 +44,38 @@ public struct PDFReportBuilder {
         public var dateRange: String
         public var photographer: String
         public var photoCount: Int
+        /// 证据链头（批次 E）。nil 时不绘制链信息行，保持旧版式。
+        public var chainHead: String?
+        /// 存量锚点（批次 E）。nil 时不绘制。
+        public var chainAnchor: String?
 
-        public init(projectName: String, dateRange: String, photographer: String, photoCount: Int) {
+        public init(
+            projectName: String,
+            dateRange: String,
+            photographer: String,
+            photoCount: Int,
+            chainHead: String? = nil,
+            chainAnchor: String? = nil
+        ) {
             self.projectName = projectName
             self.dateRange = dateRange
             self.photographer = photographer
             self.photoCount = photoCount
+            self.chainHead = chainHead
+            self.chainAnchor = chainAnchor
         }
+    }
+
+    /// 封面证据链行的固定文案（供绘制与测试断言共用）。
+    public static func coverEvidenceLines(chainHead: String?, chainAnchor: String?) -> [String] {
+        var lines: [String] = []
+        if let chainHead, !chainHead.isEmpty {
+            lines.append("证据链头：\(chainHead)")
+        }
+        if let chainAnchor, !chainAnchor.isEmpty {
+            lines.append("存量锚点：\(chainAnchor)")
+        }
+        return lines
     }
 
     /// A4，单位 pt。
@@ -134,6 +159,26 @@ public struct PDFReportBuilder {
                 in: context
             )
             top -= 30
+        }
+
+        // 证据链行：链头与存量锚点固定排在三行基础信息之后，字号略小以保证
+        // 64 位 hex 在 A4 内容宽度内单行完整显示；无链信息时不出行、版式不变。
+        let evidenceLines = Self.coverEvidenceLines(
+            chainHead: cover.chainHead,
+            chainAnchor: cover.chainAnchor
+        )
+        if !evidenceLines.isEmpty {
+            top -= 4
+            for line in evidenceLines {
+                drawText(
+                    line,
+                    in: CGRect(x: Self.margin, y: top - 16, width: contentWidth, height: 16),
+                    fontSize: 9,
+                    bold: false,
+                    in: context
+                )
+                top -= 18
+            }
         }
     }
 

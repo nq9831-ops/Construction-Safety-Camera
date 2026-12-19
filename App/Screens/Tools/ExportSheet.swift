@@ -426,11 +426,25 @@ struct ExportSheet: View {
             ])
         }
 
-        let manifest: [String: Any] = [
+        // 证据链：同步链头并随导出包附带校验说明页（自包含 HTML，不装 App 可验）。
+        let chainService = EvidenceChainService(store: env.store)
+        let chainState = (try? chainService.sync(in: env.context))
+            ?? (try? chainService.loadState(validateChecksum: false))
+
+        var manifest: [String: Any] = [
             "exportedAt": CSFormat.timestamp(TimeSync.now()),
             "count": captures.count,
             "records": manifestRecords,
         ]
+        if let chainState {
+            manifest["evidenceChain"] = [
+                "algorithm": chainState.algorithm,
+                "anchor": chainState.anchor,
+                "head": chainState.head,
+                "count": chainState.totalCount,
+                "legacyCount": chainState.legacyCount,
+            ] as [String: Any]
+        }
         let manifestData: Data
         do {
             manifestData = try JSONSerialization.data(
@@ -443,6 +457,24 @@ struct ExportSheet: View {
             return
         }
         entries.append(ZipEntry(name: "manifest.json", data: manifestData))
+
+        if let chainState {
+            let rows = EvidenceVerificationPageBuilder.rows(
+                state: chainState,
+                captures: env.captures(includeTrashed: true)
+            )
+            let version = Self.appVersionText()
+            let htmlData = EvidenceVerificationPageBuilder.buildHTMLData(
+                state: chainState,
+                rows: rows,
+                options: .init(
+                    maxRows: EvidenceVerificationPageBuilder.defaultMaxRows,
+                    generatedAt: TimeSync.now(),
+                    appVersion: version
+                )
+            )
+            entries.append(ZipEntry(name: EvidenceVerificationPageBuilder.fileName, data: htmlData))
+        }
 
         progressText = "正在打包 ZIP…"
         progress = 0.95
@@ -482,11 +514,15 @@ struct ExportSheet: View {
 
         let photographer = env.profile().inspectorName
             .trimmingCharacters(in: .whitespacesAndNewlines)
+        // 证据链头与存量锚点进 PDF 封面（只读当前摘要；链状态异常时省略不阻断导出）。
+        let chainSummary = EvidenceChainService(store: env.store).syncSummary(in: env.context)
         let cover = PDFReportBuilder.CoverInfo(
             projectName: coverProject,
             dateRange: dateRange,
             photographer: photographer.isEmpty ? "未署名" : photographer,
-            photoCount: fileCount
+            photoCount: fileCount,
+            chainHead: chainSummary?.head,
+            chainAnchor: chainSummary?.anchor
         )
 
         var entries: [ReportEntry] = []
@@ -579,6 +615,13 @@ struct ExportSheet: View {
 
     private nonisolated static func fileStamp(for date: Date) -> String {
         date.formatted(fileStampStyle)
+    }
+
+    /// 与备份 manifest 同款的版本文案：`0.1.0 (1)`。
+    private nonisolated static func appVersionText() -> String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "1"
+        return "\(short) (\(build))"
     }
 
     /// 检查项进文件名前清洗：文件系统禁用字符替换为空格，过长截断。
