@@ -170,7 +170,7 @@ xcrun xcresulttool export attachments --path shots.xcresult --output-path shots
 | 锁屏快拍扩展 | 完成（LockedCameraCapture 扩展 + Control Widget / `CameraCaptureIntent`），入口是否出现需真机上手动确认 |
 | 团队协作 | 预留入口（未实现，本版本是单人取证工具）；真正的 iCloud 同步待付费开发者账号后用 CloudKit 实现 |
 | UI 测试 | 逐屏截图用例 + 详情翻页回归 + 首次引导回归 + 云备份分组回归 `UITests/ScreenshotTests.swift`（引导用例需 `TEST_RUNNER_UITEST_RESET=1`） |
-| 可运行测试 | `swift test --disable-sandbox` 全绿（CSCoreTests 464 + MacStationCoreTests 43 = 507 用例，含云备份内核、证据链、备份健康度）；`Tests/AppTests` 在模拟器上跑 App 层单测（视频水印合成器、相机拍照设置等 9 个）；真机待验见 `docs/device-checklist.md` |
+| 可运行测试 | `swift test --disable-sandbox` 全绿（CSCoreTests 492 + MacStationCoreTests 43 = 535 用例，含云备份内核、证据链、备份健康度）；`Tests/AppTests` 在模拟器上跑 App 层单测（视频水印合成器、相机拍照设置、隐患状态展示等 17 个）；真机待验见 `docs/device-checklist.md` |
 
 ## 持续集成与真机推送脚本
 

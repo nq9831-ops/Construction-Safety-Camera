@@ -19,7 +19,7 @@
 | 本地路径 | `/Users/hc/Documents/Construction-Safety-Camera Public` |
 | 唯一远端 | `https://github.com/nq9831-ops/Construction-Safety-Camera.git`（push 直连；GitHub 443 时常抖动，失败就后台循环重试） |
 | 工程生成 | `xcodegen generate`（`.xcodeproj` 不入库，project.yml 是唯一工程源） |
-| 逻辑层测试 | `swift test --disable-sandbox`（当前 **CSCoreTests 464 + MacStationCoreTests 43 = 507 用例全绿**；CSCore 不含 UIKit，macOS 直跑；本机沙箱下必须加 `--disable-sandbox`；计数要看两段 xctest 汇总） |
+| 逻辑层测试 | `swift test --disable-sandbox`（当前 **CSCoreTests 492 + MacStationCoreTests 43 = 535 用例全绿**；CSCore 不含 UIKit，macOS 直跑；本机沙箱下必须加 `--disable-sandbox`；计数要看两段 xctest 汇总） |
 | iOS 构建 | `xcodebuild -project ConstructionSafetyCamera.xcodeproj -scheme ConstructionSafetyCamera -destination 'platform=iOS Simulator,name=iPhone 17' build` |
 | macOS 管理端 | scheme `MacStation`（`-destination 'platform=macOS'`） |
 | 真机 | iPhone 17 Pro，UDID `00008150-001E15A40133C01C`；装/启：`xcrun devicectl device install/launch --device <UDID> … com.nq9831.ConstructionSafetyCamera` |
@@ -43,11 +43,12 @@
 | 批次 E 证据链（2026-12-19 下午） | `Sources/CSCore/Evidence/`：`EvidenceChain`/`EvidenceChainService`/`EvidenceVerificationPage`/`RFC3161TimeStamp`/`TimestampQueue`。哈希链 `H(n)=SHA256(mediaHash_n+H(n-1))` 覆盖照片+视频主媒体；存量锚点创世段；`BackupManifest.evidenceChain` 可选字段（nil 不编码、不 bump 版本）；PDF 封面链头/锚点；导出 ZIP 附 `校验说明.html`；新拍摄入库即续链（`handleCaptureStored`），备份/导出惰性兜底，恢复时本机无链状态才按 manifest 重建；RFC3161 客户端 + 无网队列 + 设置页 TSA 配置（默认 `https://freetsa.org/tsr` 公开测试服务，仅供联调非司法认可，未校验证书链签名） |
 | 批次 H 数据安全（2026-12-19 下午） | `Sources/CSCore/Backup/BackupHealth.swift`（`BackupHealth`/`AutoBackupPolicy`/`StorageAudit`）；`App/Sync/AutoBackupScheduler.swift` BGProcessingTask（`com.nq9831.ConstructionSafetyCamera.autobackup`，`project.yml` info 段生成 `App/Info.plist`，已 gitignore）；设置页与图库顶部健康度提示条、存储体检；真机待验见 `docs/device-checklist.md` |
 | DTO 与向量（2026-12-19 下午） | `CaptureDTO` 补 `provenance`/`subcontractorID`；`ProjectDTO` 补 `scale`/`fullTitle`/`noticePrefix`/`departmentName`/`parentCompanyTitle`；`LibraryPayload.encoded()` 加 `.sortedKeys`；`csc-vectors` 改确定性（固定 nonce 仅限向量生成器，生产加密仍随机）；`docs/vectors/` 全部重冻结，`Scripts/check-vectors.sh` 语义校验通过 |
+| 关键路径测试与闭环字段修复（2026-12-19 下午） | `Tests/CSCoreTests/` 新增隐患闭环端到端、导出链路、备份往返、合规档位边界 27 例；`Tests/AppTests/HazardStatusUITests.swift` 8 例；`docs/device-checklist.md` 真机待验清单。测试暴露并已修复：`HazardDTO` 原缺整改回复（`rectificationReply`/`replyItemsRaw`）与复查结论（`reviewResult`/`reviewedAt`），跨设备恢复会丢闭环记录——已补为可省略字段并同步规范（向量 nil 不编码，无需重冻结） |
 | 工程化（2026-12-19 下午） | `.github/workflows/ci.yml`（swift test / 向量校验 / 模拟器构建）；`Scripts/check-vectors.sh`、`Scripts/push-device.sh`（自动递增构建号、`-target` 构建、时间戳/符号校验防旧包）；`App/Screens/Camera/CameraScreen.swift` 拆为 5 个文件（行为不变） |
 
 ### 2.2 测试水位
 
-`swift test --disable-sandbox` 507 全绿（CSCoreTests 464 + MacStationCoreTests 43，较合并前 397+42 净增 68）；AppTests 9 个（模拟器，`-only-testing:AppTests`）；UITests 逐屏截图+翻页回归（真机）；真机待验清单见 `docs/device-checklist.md`。
+`swift test --disable-sandbox` 535 全绿（CSCoreTests 492 + MacStationCoreTests 43，较合并前 397+42 净增 96）；AppTests 17 个（模拟器，`-only-testing:AppTests`；新增隐患状态展示/栏目/拍摄草稿契约 8 例）；UITests 逐屏截图+翻页回归（真机）；真机待验清单见 `docs/device-checklist.md`。
 
 ## 3. 下一步（按 roadmap §4 里程碑）
 
