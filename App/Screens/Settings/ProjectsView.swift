@@ -20,6 +20,16 @@ struct ProjectsView: View {
 
     var body: some View {
         List {
+            // 合规配备入口（批次 C）：面积/合同价/分包人数 → 新办法应配 + 旧办法对比
+            // + 安全总监判定（与工程规模档位联动）。
+            Section {
+                NavigationLink {
+                    ComplianceCalculatorView()
+                } label: {
+                    SettingsRowLabel(color: CSToken.iconIndigo, symbol: "scalemass", title: "合规配备")
+                }
+                .accessibilityIdentifier("projects.compliance")
+            }
             if projects.isEmpty {
                 Section {
                     Text("暂无工程；点右上角「+」新建。")

@@ -31,6 +31,7 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 titleSection
+                complianceCalendarSection
                 appearanceSection
                 inspectorSection
                 captureSection
@@ -244,6 +245,38 @@ struct SettingsView: View {
                 SettingsRowLabel(color: CSToken.accent, symbol: "folder", title: "工程与地点管理")
             }
             .accessibilityIdentifier("settings.projects")
+            NavigationLink {
+                ComplianceCalculatorView()
+            } label: {
+                SettingsRowLabel(color: CSToken.iconIndigo, symbol: "scalemass", title: "合规配备计算器")
+            }
+            .accessibilityIdentifier("settings.compliance")
+        }
+    }
+
+    // MARK: 合规日历
+
+    /// 顶部合规日历卡（批次 C）：两部法规的生效节点，本地日期纯函数
+    /// `ComplianceCalendar` 产出文案与倒计时。
+    private var complianceCalendarSection: some View {
+        Section("合规日历") {
+            ForEach(ComplianceCalendar.entries(today: TimeSync.now(), calendar: .current), id: \.title) { entry in
+                HStack(spacing: 12) {
+                    SettingsRowLabel(
+                        color: entry.kind == .inForce ? CSToken.success : CSToken.iconIndigo,
+                        symbol: entry.kind == .inForce ? "checkmark.seal.fill" : "calendar.badge.clock",
+                        title: entry.title
+                    )
+                    Spacer(minLength: 8)
+                    Text(entry.subtitle)
+                        .font(.system(size: 12, weight: entry.kind == .countdown ? .semibold : .regular))
+                        .foregroundStyle(entry.kind == .countdown ? CSToken.iconIndigo : CSToken.text2)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(entry.kind == .inForce ? "settings.calendar.2025" : "settings.calendar.853")
+            }
         }
     }
 
