@@ -106,7 +106,7 @@ struct MonthlyReportSheet: View {
                 Spacer()
                 signedBadge(report)
             }
-            Text("生成于 \(CSFormat.minuteTimestamp(report.generatedAt))")
+            Text("生成于 \(CSFormat.minute(report.generatedAt))")
                 .font(.system(size: 12))
                 .foregroundStyle(CSToken.text2)
             // 853号令要求留存不少于3年；这里只做留存提示，不做自动删除。

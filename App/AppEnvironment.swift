@@ -78,6 +78,9 @@ struct CaptureDraft: Equatable {
 struct CaptureIngest {
     let photoPipeline: CapturePipeline
     let videoPipeline: VideoPipeline
+    /// 入库完成后回调（AppEnvironment 接上做隐患深链补拍的自动挂接）。
+    /// var 带默认值：既有显式 init 不用动。
+    var onCaptureIngested: ((String, CaptureDraft) -> Void)? = nil
 
     init(photoPipeline: CapturePipeline, videoPipeline: VideoPipeline) {
         self.photoPipeline = photoPipeline
@@ -171,7 +174,7 @@ struct CaptureIngest {
         }.value
         let result = pipeline.insert(prepared, input: input, in: context)
         notifyCaptureStored()
-        autoAttachHazardIfNeeded(captureId: result.captureId, draft: draft)
+        onCaptureIngested?(result.captureId, draft)
         return result
     }
 
@@ -248,7 +251,7 @@ struct CaptureIngest {
         let result = try videoPipeline.persist(input, in: context)
         // 与照片同一通知：自动备份只认「有新内容入库」这一件事。
         notifyCaptureStored()
-        autoAttachHazardIfNeeded(captureId: result.captureId, draft: draft)
+        onCaptureIngested?(result.captureId, draft)
         return result
     }
 
@@ -327,7 +330,7 @@ final class AppEnvironment: ObservableObject {
     /// 缩略图根目录（`Caches/`），明文、可被系统回收。
     let thumbRoot: URL
     let images: ImageLoader
-    let ingest: CaptureIngest
+    var ingest: CaptureIngest
     let rebaker: WatermarkRebaker
 
     /// 业务域类型：职责单一、可独立构造测试，本类只负责持有与转发。
@@ -445,6 +448,10 @@ final class AppEnvironment: ObservableObject {
         // 激活云备份总控：它在初始化时注册「新内容入库」的监听、恢复持久化状态。
         // 不在启动时建它，用户第一次进设置页之前自动备份都不会被触发。
         // 放在演示数据灌完之后：演示数据不该被当成新拍摄内容排进备份队列。
+        // 隐患深链补拍：入库完成后由回调触发自动挂接（判定/落库都是 AppEnvironment 的事）。
+        ingest.onCaptureIngested = { [weak self] captureId, draft in
+            self?.autoAttachHazardIfNeeded(captureId: captureId, draft: draft)
+        }
         _ = CloudBackupStore.shared
     }
 
