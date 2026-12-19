@@ -1,0 +1,67 @@
+name: CI
+
+# 触发：push 到 main、以及面向 main 的 PR。
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# 同一分支/PR 只保留最新一轮，避免重复排队占 runner。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: 逻辑测试 · 向量校验 · 模拟器构建
+    # macOS 26 镜像自带 Xcode（与本地 Xcode 27 工具链同代）；不依赖特定模拟器型号。
+    runs-on: macos-26
+    timeout-minutes: 40
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 选择最新 Xcode 并打印环境
+        run: |
+          XCODE_APP="$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)"
+          if [ -n "$XCODE_APP" ]; then
+            sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          fi
+          xcodebuild -version
+          swift --version
+
+      - name: 安装 XcodeGen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: 逻辑层测试（swift test）
+        timeout-minutes: 15
+        run: swift test --disable-sandbox
+
+      - name: 备份格式测试向量冻结校验
+        timeout-minutes: 10
+        run: bash Scripts/check-vectors.sh
+
+      - name: 生成 Xcode 工程
+        run: xcodegen generate
+
+      - name: iOS 模拟器构建
+        timeout-minutes: 20
+        run: |
+          xcodebuild \
+            -project ConstructionSafetyCamera.xcodeproj \
+            -scheme ConstructionSafetyCamera \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath .build-sim-ci \
+            CODE_SIGNING_ALLOWED=NO \
+            OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox' \
+            build
