@@ -202,6 +202,12 @@ struct SettingsView: View {
                 title: "启动时用 Face ID 解锁", identifier: "settings.faceid",
                 isOn: faceIDBinding
             )
+            NavigationLink {
+                EvidenceTimestampSettingsView()
+            } label: {
+                SettingsRowLabel(color: CSToken.iconIndigo, symbol: "checkmark.seal", title: "可信时间戳")
+            }
+            .accessibilityIdentifier("settings.tsa")
         }
     }
 

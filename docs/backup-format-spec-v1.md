@@ -243,6 +243,34 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 兼容规则：未知字段忽略（§3.6）；`formatVersion ≠ 1` 硬报错；`files` 缺失或 JSON 损坏
 按「清单无法解析」报错（iOS：`malformed`）。
 
+### 4.1 可选字段 `evidenceChain`（批次 E 证据链摘要）
+
+**追加字段，向后兼容，不 bump `formatVersion`（仍为 1）**：旧实现读新清单按 §3.6 忽略该键；
+新实现读旧清单时键缺失 → 解码为 `nil`（不报错）。无证据链摘要时（`nil`）整个键**省略**，
+不写 `null`，因此旧备份包与既有测试向量的清单字节不受影响。
+
+| JSON 键 | 类型 | 必填 | 语义 |
+|---|---|---|---|
+| `algorithm` | String | 是 | 哈希算法标识，写 `"SHA-256"` |
+| `anchor` | String | 是 | 存量锚点（genesis anchor），64 位小写 hex |
+| `head` | String | 是 | 链头，64 位小写 hex；无增量段时等于 `anchor` |
+| `count` | Int | 是 | 入链记录总数（存量锚点段 + 增量链段） |
+| `legacyCount` | Int \| 缺省 | 否 | 存量锚点段条数；`orderedCaptureIds` 前 `legacyCount` 个为存量段 |
+| `updatedAt` | String(ISO-8601) | 是 | 链状态最近一次更新时间（UTC） |
+| `orderedCaptureIds` | Array\<String\> \| 缺省 | 否 | 入链顺序：存量段按 `captureId` 升序在前，增量段按链序在后；供恢复端重建链状态并核对锚点/链头 |
+
+链公式与字节拼接规范（与 `Sources/CSCore/Evidence/EvidenceChain.swift` 一致）：
+
+- 媒体哈希 `mediaHash_n`：对每条记录的主原图（或主视频原文件）**明文编码字节**算 SHA-256，
+  输出 64 位小写 hex（即 `PhotoDTO.originalHash` 规范化值）。
+- 存量锚点：`anchor = SHA-256( mediaHash_1 || … || mediaHash_k )`，存量 Capture 按
+  `captureId` 升序（UTF-8 字节序）排列后直接拼接各自媒体哈希（无分隔符、小写 hex ASCII）；
+  无存量记录时 `anchor = SHA-256(空字节) = e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855`。
+- 增量链：`H(n) = SHA-256( ASCII(mediaHash_n) || ASCII(H(n-1)) )`，`H(0) = anchor`，
+  操作数均为 64 位小写 hex 的 ASCII 字节串（每个 64 字节），结果取小写 hex；`head` 为最后一条 `H(n)`。
+- 存量数据本身不加链、不改哈希；新增记录自锚点续链。恢复端可用 `anchor`/`head`/`count`
+  与 `orderedCaptureIds` 对照恢复后的库重建链状态（`EvidenceChainService.restore(from:in:)`）。
+
 ---
 
 ## 5. library.enc 的明文（库快照 JSON）
