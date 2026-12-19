@@ -142,6 +142,31 @@ final class PackagePipelineTests: XCTestCase {
         )
     }
 
+    /// 兼容回退：修复前（备份包格式规范 v1 定稿前）的拍摄端把媒体密文传到了
+    /// 顶层而不是 `files/` 下——那种包的媒体也应该读得出来。
+    func testReadMediaFallsBackToTopLevelForLegacyPackages() throws {
+        let dir = TempDirectory(test: self, name: "legacy")
+        let media = Data("legacy-package-media-bytes".utf8)
+        let fixture = try TestPackageFactory.makePackage(in: dir.url, payload: TestPackageFactory.makePayload(), mediaBytes: media)
+        // 把 files/ 下的密文搬到顶层，模拟缺陷版本写出的包。
+        let legacyRelPath = "Photos/original/origin.enc"
+        let cipherData = try Data(
+            contentsOf: fixture.packageURL.appendingPathComponent("files").appendingPathComponent(legacyRelPath)
+        )
+        try FileManager.default.removeItem(at: fixture.packageURL.appendingPathComponent("files"))
+        let topLevelURL = fixture.packageURL.appendingPathComponent(legacyRelPath)
+        try FileManager.default.createDirectory(
+            at: topLevelURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try cipherData.write(to: topLevelURL)
+        let plain = try PackageIO.readMedia(
+            folder: fixture.packageURL,
+            relPath: legacyRelPath,
+            masterKey: fixture.masterKey
+        )
+        XCTAssertEqual(plain, media)
+    }
+
     // MARK: 指纹
 
     func testFingerprintIsStableAndDistinct() throws {

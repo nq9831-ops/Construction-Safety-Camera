@@ -166,16 +166,16 @@ enum PackageIO {
     /// 读取本地副本里某条库内相对路径的媒体字节，并解密为明文。
     ///
     /// `relPath` 是库内相对路径（如 `Photos/original/<captureId>.enc`，
-    /// 与 `PhotoDTO.originalPath` 同语义）；本地副本里对应 `files/<relPath>`。
+    /// 与 `PhotoDTO.originalPath` 同语义）；按备份包格式规范 v1，本地副本里
+    /// 对应 `files/<relPath>`。兼容回退：规范 v1 定稿**之前**的拍摄端有个
+    /// 「上传漏 files/ 前缀」的缺陷（main 上 e8319de 修复），那种包的媒体
+    /// 密文在顶层——`files/` 下找不到就退回顶层试一次，救回旧包的媒体。
     static func readMedia(
         folder: URL,
         relPath: String,
         masterKey: Data
     ) throws -> Data {
-        let fileURL = folder
-            .appendingPathComponent(filesPrefix)
-            .appendingPathComponent(relPath)
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        guard let fileURL = locateMedia(folder: folder, relPath: relPath) else {
             throw PackageImportError.ioFailed("备份包内缺少文件：\(relPath)")
         }
         let cipher = try Data(contentsOf: fileURL)
@@ -188,13 +188,25 @@ enum PackageIO {
         folder: URL,
         relPath: String
     ) throws -> Data {
-        let fileURL = folder
-            .appendingPathComponent(filesPrefix)
-            .appendingPathComponent(relPath)
-        guard FileManager.default.fileExists(atPath: fileURL.path) else {
+        guard let fileURL = locateMedia(folder: folder, relPath: relPath) else {
             throw PackageImportError.ioFailed("备份包内缺少文件：\(relPath)")
         }
         return try Data(contentsOf: fileURL)
+    }
+
+    /// 媒体密文的定位：优先规范 v1 的 `files/<relPath>`，回退修复前的顶层 `<relPath>`。
+    private static func locateMedia(folder: URL, relPath: String) -> URL? {
+        let underFiles = folder
+            .appendingPathComponent(filesPrefix)
+            .appendingPathComponent(relPath)
+        if FileManager.default.fileExists(atPath: underFiles.path) {
+            return underFiles
+        }
+        let topLevel = folder.appendingPathComponent(relPath)
+        if FileManager.default.fileExists(atPath: topLevel.path) {
+            return topLevel
+        }
+        return nil
     }
 
     // MARK: 指纹
