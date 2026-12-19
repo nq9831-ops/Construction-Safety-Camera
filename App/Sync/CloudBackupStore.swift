@@ -307,6 +307,8 @@ final class CloudBackupStore: ObservableObject {
     /// 前置条件不满足时安静退出——自动备份不该在现场弹错误打扰拍摄，
     /// 状态问题留给设置页如实展示。
     private func handleCaptureStored() {
+        // 证据链即时续链：不等备份/导出时的惰性同步；失败不打断拍摄（校验时会如实报告）。
+        _ = try? EvidenceChainService(store: env.store).sync(in: env.context)
         guard autoBackupEnabled, canAutoBackup else { return }
         if isRunning {
             pendingAuto = true
@@ -613,6 +615,21 @@ final class CloudBackupStore: ObservableObject {
             let merge = try LibrarySerializer.importPayload(payload, into: env.context)
             env.save()
 
+            // 4.1 证据链：新设备恢复时用备份 manifest 的链摘要重建本机链状态；
+            // 本机已有链状态时不覆盖（保留本机既有链，避免把增量段回退掉）。
+            // 重建失败只提示、不阻断恢复——照片与业务数据已经安全落库。
+            var chainRestoreWarning: String?
+            if let chainSummary = manifest.evidenceChain {
+                let chainService = EvidenceChainService(store: env.store)
+                if chainService.currentSummary() == nil {
+                    do {
+                        _ = try chainService.restore(from: chainSummary, in: env.context)
+                    } catch {
+                        chainRestoreWarning = "证据链状态未能按备份重建：\(error.localizedDescription)"
+                    }
+                }
+            }
+
             // 5. 缩略图重建（照片在 CSCore，视频在本层 AVFoundation；失败不阻断）。
             let tasks = ThumbnailRebuildTask.tasks(from: payload.photos)
             let photoThumbs = await Self.rebuildPhotoThumbnails(
@@ -650,7 +667,9 @@ final class CloudBackupStore: ObservableObject {
                 ? nil
                 : "恢复时有 \(failures.count) 个文件校验失败，明细见恢复结果"
             persistStatus()
-            restoreMessage = failures.isEmpty ? nil : "有 \(failures.count) 个文件与清单哈希不符，未恢复"
+            restoreMessage = failures.isEmpty
+                ? chainRestoreWarning
+                : "有 \(failures.count) 个文件与清单哈希不符，未恢复"
         } catch BackupKeyError.wrongPassword {
             updateProgress { $0.phase = .failed; $0.currentFile = nil }
             publishSnapshot(force: true)
