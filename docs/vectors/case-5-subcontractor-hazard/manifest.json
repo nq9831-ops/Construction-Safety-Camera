@@ -1,0 +1,29 @@
+{
+  "appVersion" : "0.1.0 (1)",
+  "createdAt" : "2025-10-09T09:18:20Z",
+  "deviceName" : "vector-source-iphone",
+  "files" : [
+    {
+      "byteCount" : 853,
+      "path" : "Photos\/original\/cap-vector-before.enc",
+      "sha256" : "ac55dd237251c3d447ad90d33f9a05306639f9b623f67cd7e3c38d2cb16ba766"
+    },
+    {
+      "byteCount" : 889,
+      "path" : "Photos\/watermarked\/cap-vector-before.enc",
+      "sha256" : "20b51727dfc31f61c4ba0fa1146214e11931c5f16320eac4a0fddd22bee8455a"
+    },
+    {
+      "byteCount" : 850,
+      "path" : "Photos\/original\/cap-vector-after.enc",
+      "sha256" : "57b913166d40357b40b4025817ad1583a4527525aa9fcf80df62c8a063b2bb1e"
+    },
+    {
+      "byteCount" : 893,
+      "path" : "Photos\/watermarked\/cap-vector-after.enc",
+      "sha256" : "b18b0a080fff3e790536a1d8f5472ec4968f9e9c3cc904d083918d6483805a3f"
+    }
+  ],
+  "formatVersion" : 1,
+  "recordCount" : 23
+}

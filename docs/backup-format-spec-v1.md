@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| 规格版本 | 1（对应代码 `BackupManifest.currentFormatVersion = 1`） |
+| 规格版本 | 1（对应代码 `BackupManifest.currentFormatVersion = 1`；2026-12-19 追加分包商/安全员/隐患三个可省略 section，版本号不 bump，见 §5「版本策略」） |
 | 事实来源 | `Sources/CSCore/Backup/`、`Sources/CSCore/Crypto/`、`App/Sync/CloudBackupStore.swift` |
 | 读者 | macOS 管理端、Windows 验真器、Android / 鸿蒙拍摄端的格式层实现者 |
 | 测试向量 | `docs/vectors/`（真实代码生成的加密样本，见本文 §9） |
@@ -206,7 +206,7 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `createdAt` | String(ISO-8601) | 是 | 本轮备份完成时刻 |
 | `deviceName` | String | 是 | 生成备份的设备名（恢复前给用户确认「这是哪台手机的备份」） |
 | `appVersion` | String | 是 | 生成备份的 App 版本，形如 `"0.1.0 (12)"`（短版本号 (build)） |
-| `recordCount` | Int | 是 | 库快照里的记录总数（12 个实体记录之和，含 userProfile 至多 1 条；与 library.enc 的 `recordCount` 同源） |
+| `recordCount` | Int | 是 | 库快照里的记录总数（15 个实体记录之和，含 userProfile 至多 1 条；旧备份无新实体 section 时为 12 个实体之和；与 library.enc 的 `recordCount` 同源） |
 | `files` | Array\<Entry\> | 是 | `files/` 下媒体条目；可以为空数组（空库备份） |
 
 键序（sortedKeys 实际输出顺序）：`appVersion, createdAt, deviceName, files, formatVersion, recordCount`。
@@ -230,7 +230,7 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
     {
       "byteCount" : 850,
       "path" : "Photos\/original\/cap-vector-photo.enc",
-      "sha256" : "664b857447ec605e4bc1d45dc0224dba9d806fb088002da1a2a12f2e36690f84"
+      "sha256" : "81b055fa366cc3c79bce8e092f701bead290a2f9b70d7977d5c5e5dabbc76a87"
     }
   ],
   "formatVersion" : 1,
@@ -269,17 +269,32 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `auditLogs` | Array\<AuditLogDTO\> | 是 | 审计留痕 |
 | `userProfile` | UserProfileDTO \| 缺省 | 否 | 用户配置单例，至多一条；**无 profile 时整个键省略**（§5 结构约定） |
 | `checklistItems` | Array\<ChecklistItemDTO\> | 是 | 检查项词条（内置 + 自定义） |
+| `subcontractors` | Array\<SubcontractorDTO\> \| 缺省 | 否 | 分包商名录（批次 A 实体）；**可省略 section，见下方「版本策略」** |
+| `subcontractorOfficers` | Array\<SubcontractorOfficerDTO\> \| 缺省 | 否 | 分包商名下专职安全员；**可省略 section** |
+| `hazards` | Array\<HazardDTO\> | 否 | 隐患单据；**可省略 section** |
+
+**版本策略（2026-12-19 追加三个 section 的依据）**：三个新 section 是**追加字段**，属
+向后兼容变更，`schemaVersion` 与 `formatVersion` 均**不 bump**（仍为 1）：
+- 旧实现读新备份：按 §3.6 规则 2 忽略未知键，照常恢复旧字段（新实体的数据被旧版
+  App 忽略，属预期）；
+- 新实现读旧备份：三个键缺失 → 解码为「无值」（Swift Optional 数组的 decodeIfPresent
+  语义，`nil` 合并阶段视同空数组），照常恢复——**禁止**因缺这三个键报错；
+- 「键缺失」与「显式 null」同义（§3.3 全局约定 2），读端同等对待；
+- 何时才需要 bump：只有当读端必须做**转换**（改字段名、拆分结构、语义变更）时才递增
+  版本并在读端为新旧版本分别写转换逻辑。纯追加可省略字段永远不 bump。
 
 结构约定：
 - **键序不作承诺**：紧凑 JSON、无 sortedKeys，同一实现两次编码的键序也可能不同
   ——读端必须按 JSON 对象解析，**不许按字节比对明文**（密文哈希对密文算，见 §6.1）。
-- **可选字段省略键，不写 `null`**：全部 `X \| null` 字段（含顶层 `userProfile`）在无值时
-  整个键不存在。读端把「键缺失」与「显式 null」同等对待。
+- **可选字段省略键，不写 `null`**：全部 `X \| null` 字段（含顶层 `userProfile` 与三个
+  可省略 section）在无值时整个键不存在。读端把「键缺失」与「显式 null」同等对待。
 - **关系一律用 id 表达**，不嵌套子对象：`projectId` / `siteId` / `categoryId` / `templateId` /
-  `captureId` / `photoId` 等引用字段指向同快照内对应 DTO 的 `id`。
-  多对多（标签）只落在 `CaptureDTO.tagIds` 单侧，避免两处记录互相矛盾。
+  `captureId` / `photoId` / `subcontractorId` 等引用字段指向同快照内对应 DTO 的 `id`。
+  多对多（标签）只落在 `CaptureDTO.tagIds` 单侧；隐患对证据记录的多对多引用只落在
+  `HazardDTO.beforeCaptureIds` / `afterCaptureIds` 单侧，避免两处记录互相矛盾。
 - 各数组按实体 id 升序输出（导出排序，保证两次导出可逐字段比对）；读端不得依赖此顺序。
-- `recordCount` = 12 个集合元素数之和 +（`userProfile` 有值 ? 1 : 0）。
+- `recordCount` = 15 个集合元素数之和 +（`userProfile` 有值 ? 1 : 0）；旧备份（无三个
+  新 section）= 12 个集合元素数之和 +（`userProfile` 有值 ? 1 : 0）。
 
 ### 5.1 各 DTO 字段表
 
@@ -422,6 +437,51 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `sortOrder` | Int | |
 | `createdAt` | String(ISO-8601) | |
 
+**SubcontractorDTO**（可省略 section；§5「版本策略」）
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `id` | String | |
+| `name` | String | 分包商名 |
+| `managerName` | String \| null | 负责人姓名 |
+| `phone` | String \| null | 负责人/资料电话 |
+| `workerCount` | Int | 施工人数；**0 = 未知**（不编造，配比合规检查对 0 按未知豁免） |
+| `qualification` | String \| null | 资质（如「模板脚手架专业承包不分等级」） |
+| `statusRaw` | String | 状态枚举（§5.2）：`on_record` 在册 / `discharged` 清退；清退不删除，名录保留供台账追溯 |
+| `createdAt` | String(ISO-8601) | |
+| `projectId` | String \| null | 所属工程（分包商随工程级联删除，引用按 id） |
+
+**SubcontractorOfficerDTO**（可省略 section；随分包商级联删除）
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `id` | String | 有独立 id，恢复按 id 合并（无需内容键去重） |
+| `name` | String | 安全员姓名 |
+| `phone` | String \| null | |
+| `isCertified` | Bool | 是否持证（专职安全员证书）；未核验如实为 `false` |
+| `subcontractorId` | String \| null | 所属分包商；引用不在快照里 → 恢复时置空，不阻断（§7.3） |
+
+**HazardDTO**（可省略 section；隐患单据）
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `id` | String | |
+| `projectId` | String \| null | 所属工程（索引语义，与 CaptureDTO.projectId 同款，非关系强绑定） |
+| `number` | String | 自动编号，如「安字第 261219-01 号」（形制见源码 `HazardNumberGenerator`） |
+| `subcontractorId` | String \| null | 受检单位（责任分包商）；`null` = 未指派，或分包商已删除（删除规则 .nullify 后导出为空）。分包商不在快照里 → 恢复时置空，**隐患单据本身必须插入**（§7.3） |
+| `content` | String | 隐患内容正文 |
+| `location` | String \| null | 部位（如「2#楼东侧 12 层临边」） |
+| `rectificationAdvice` | String \| null | 整改建议 |
+| `deadline` | String(ISO-8601) \| null | 整改时限（通知单口径「限于×年×月×日前」）；`null` = 未限定 |
+| `issuedBy` | String \| null | 签发人 |
+| `statusRaw` | String | 状态枚举（§5.2）：`open` / `pending_review` / `closed` / `overdue` / `major` |
+| `noticeNumber` | String \| null | 通知单号；与 `number` 可同值可不同（补录历史单据） |
+| `createdAt` | String(ISO-8601) | |
+| `majorMeasures` / `majorResponsibility` / `majorFunds` / `majorEmergencyPlan` | String \| null | 重大隐患治理方案五要素（853 号令 §17）：措施/责任/资金/应急预案 |
+| `majorPlanDeadline` | String(ISO-8601) \| null | 治理方案时限（方案口径，与通知单口径的 `deadline` 分列） |
+| `beforeCaptureIds` | Array\<String\> | 整改前现状照片的记录 id（多对多单侧表达，导出时升序）；引用的记录不在快照里 → 恢复时跳过该引用，不阻断 |
+| `afterCaptureIds` | Array\<String\> | 整改后复核照片的记录 id（同上） |
+
 ### 5.2 枚举 raw 值对照表
 
 DTO 存的是**字符串 raw 值**，不是整数索引。读端遇到未知 raw 值时的回落值也在此规定
@@ -434,6 +494,8 @@ DTO 存的是**字符串 raw 值**，不是整数索引。读端遇到未知 raw
 | `AuditAction`（AuditLogDTO.actionRaw） | `move` `edit` `delete` `archive` | 按 `edit` 处理 |
 | `WatermarkFieldSource`（WatermarkRuleDTO.sourceRaw） | `system` `gps` `user_profile` `user_input` `weather` | 按 `user_input` 处理 |
 | `ThemeMode`（UserProfileDTO.themeModeRaw） | `system` `light` `dark` | 按 `system` 处理 |
+| `SubcontractorStatus`（SubcontractorDTO.statusRaw） | `on_record` `discharged` | 按 `on_record` 处理 |
+| `HazardStatus`（HazardDTO.statusRaw） | `open` `pending_review` `closed` `overdue` `major` | 按 `open` 处理（`closed` 为终态，仅由业务流转产生，恢复端只按 raw 原样落库） |
 
 内置栏目 id（`BuiltInCategory.rawValue`，`CategoryDTO.id` / `categoryId` 引用它们）：
 
@@ -543,11 +605,18 @@ library.enc ──Ks 解密──▶ 快照 JSON ──按 id 合并──▶ �
 精确规则：
 
 1. **插入顺序**（父实体先落，子实体才能接上引用）：
-   `Project → Site → Category → Template → WatermarkRule → Tag → Capture → Photo → FileAsset → AuditLog → UserProfile → ChecklistItem`。
+   `Project → Site → Category → Template → WatermarkRule → Tag → Capture → Photo → FileAsset → AuditLog → Subcontractor → SubcontractorOfficer → Hazard → UserProfile → ChecklistItem`。
+   隐患必须排在 Capture/Photo 之后：它的整改前后证据引用记录 id；
+   分包商必须排在安全员与隐患之前：两者都引用分包商 id。
 2. 关系重建：`Site.projectId` → Project 对象；`Template.categoryId` → Category；
    `WatermarkRule.templateId` → Template；`Photo.captureId` → Capture；
-   `FileAsset.photoId` → Photo；`AuditLog.captureId` → Capture。
-   `Capture.tagIds` 逐个查 Tag 重建多对多；**引用的标签不在快照里时跳过该标签，不阻断恢复**。
+   `FileAsset.photoId` → Photo；`AuditLog.captureId` → Capture；
+   `Subcontractor.projectId` → Project；`SubcontractorOfficer.subcontractorId` → Subcontractor；
+   `Hazard.subcontractorId` → Subcontractor；
+   `Hazard.beforeCaptureIds` / `afterCaptureIds` 逐个查 Capture 重建（SwiftData 反向指针
+   `Capture.hazardBefore` / `hazardAfter` 随关系自动接上）。
+   **引用的对象不在快照里时跳过该引用，不阻断恢复**（标签、分包商、证据记录同规则）；
+   隐患单据本身必须插入——证据丢了单据不能丢。
 3. 枚举 raw 值未知 → 按表 §5.2 回落，不报错。
 4. **UserProfile 单例**：本机已有任何配置 → 保留本机（新手机上恢复后仍以本机当前设置为准）；
    全新装机才把备份里的设置带过来。
@@ -555,11 +624,15 @@ library.enc ──Ks 解密──▶ 快照 JSON ──按 id 合并──▶ �
    ——**不比较 id 与 createdAt**（内置词条每次启动幂等补种，两台设备的 id 天然不同，
    按 id 合并会插出同名重复词条）。键相同 → 跳过；键不同（含同内容不同 id 的内置词条）→ 跳过。
    即：词条只有「本机没有这个内容键」时才插入。
-6. 序列化器**从不**调用保存：写库时机归编排器（恢复是「文件先落地、库后合并」的多阶段流程，
+6. **三个新实体均按 id 合并**（Subcontractor / SubcontractorOfficer / Hazard 都有独立 id，
+   无需内容键去重；与 ChecklistItem 的内容键规则相区分）。旧备份缺这三个 section
+   → 解码为空，合并零插入零冲突；恢复旧备份**不得**删除/改写本机已有的新实体数据。
+7. 序列化器**从不**调用保存：写库时机归编排器（恢复是「文件先落地、库后合并」的多阶段流程，
    中途取消不应留下半截合并）。合并全部完成后由调用方一次性保存。
-7. 合并报告（跨平台需对齐的三组数字）：各实体新增条数（键为实体名，
-   如 `Capture` / `Photo` / `FileAsset` / `UserProfile` / `ChecklistItem`…）、
-   `skippedIdentical` 总数、`conflictsKeptLocal` 标签数组。
+8. 合并报告（跨平台需对齐的三组数字）：各实体新增条数（键为实体名，
+   如 `Capture` / `Photo` / `FileAsset` / `Subcontractor` / `SubcontractorOfficer` /
+   `Hazard` / `UserProfile` / `ChecklistItem`…）、`skippedIdentical` 总数、
+   `conflictsKeptLocal` 标签数组。
 
 ### 7.4 缩略图重建
 
@@ -600,10 +673,11 @@ library.enc ──Ks 解密──▶ 快照 JSON ──按 id 合并──▶ �
 
 | 向量 | 覆盖 |
 |---|---|
-| `case-1-empty-library` | 空库备份（recordCount = 0，files = []） |
+| `case-1-empty-library` | 空库备份（recordCount = 0，files = []；三个新 section 键整个缺失——正是「旧备份」形态） |
 | `case-2-photo-video` | 1 照片记录 + 1 视频记录 + 工程/地点/栏目/标签/审计/配置/词条全套关系 |
 | `case-3-wrong-password` | 错误密码失败路径（GCM 认证失败 → 统一按密码错误报） |
 | `case-4-corrupted-file` | 密文翻转一个字节 → 哈希校验失败如实报告 |
+| `case-5-subcontractor-hazard` | 批次 A 三实体全字段：2 分包商（在册/清退）+ 2 安全员（持证/未持证）+ 1 隐患（编号/时限/五要素/整改前后 Capture 引用）+ 证据媒体 |
 
 明文样本（解密后应逐字节等于的参照）与逐文件哈希见同目录 `plaintext/` 与 README。
 
@@ -640,10 +714,12 @@ Windows 验真器 / Android / 鸿蒙拍摄端按此自验，全部打勾才算�
 
 - [ ] 解密后按 JSON 解析（不依赖键序）；`schemaVersion ≠ 1` 报错
 - [ ] 「键缺失 = 显式 null = 无值」三条路都测过；无 profile 的包顶层没有 `userProfile` 键
+- [ ] 旧备份（无 `subcontractors` / `subcontractorOfficers` / `hazards` 三个键）照常恢复；
+      新备份的三个键被旧实现忽略；恢复旧备份不删本机已有的新实体数据
 - [ ] `\/` 转义（Apple 输出特征）能正常解析
 - [ ] §5.1 全部 DTO 字段可解析；`mapTileData` 等 base64 字段正确解码
 - [ ] §5.2 枚举 raw 值对照正确，未知 raw 值按回落处理
-- [ ] `recordCount` 复算一致（12 集合 + userProfile）
+- [ ] `recordCount` 复算一致（15 集合 + userProfile；旧备份为 12 集合 + userProfile）
 
 **完整性**
 
@@ -656,6 +732,8 @@ Windows 验真器 / Android / 鸿蒙拍摄端按此自验，全部打勾才算�
 - [ ] §7.2 决策树逐条实现（顺序敏感：哈希校验先于冲突判定）
 - [ ] §7.3 非破坏性合并逐条实现：同 id 一致跳过 / 不一致保留本机并报告 / 缺失插入；
       UserProfile 保留本机；ChecklistItem 按内容键去重；悬空引用跳过不阻断
+- [ ] 分包商删除 → 隐患受检单位置空的往返可复现（恢复端不得凭空挂回分包商）；
+      隐患引用的 Capture 缺失时单据存活、引用置空
 - [ ] 落盘原子替换；恢复后整库只有本机密钥（Kt）能解开全部文件
 - [ ] 缩略图可由恢复后的原图密文重建；单张失败不阻断
 

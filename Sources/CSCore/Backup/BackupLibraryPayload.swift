@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - 库快照（library.enc 的明文结构）
 
-/// 全部业务数据的可序列化快照：SwiftData 12 个实体 + 关系。
+/// 全部业务数据的可序列化快照：SwiftData 15 个实体 + 关系。
 ///
 /// 设计要点：
 /// - **关系一律用 id 表达**（`projectId` / `captureId` / `tagIds`…），不嵌套子结构——
@@ -12,6 +12,10 @@ import Foundation
 ///   「同 id 且内容一致 → 跳过」「同 id 但内容不同 → 保留本机并如实报告」。
 /// - 回收站状态（`deletedAt`）、待归档状态（`isArchived`）是普通字段原样进快照，
 ///   恢复后用户的回收站与待归档清单原样回来。
+/// - **批次 A 新增的三个 section（分包商/专职安全员/隐患）是可省略字段**：
+///   Optional 属性走 JSONEncoder 的 encodeIfPresent / JSONDecoder 的 decodeIfPresent，
+///   旧版备份没有这三个键照样解码恢复（解码后为 nil，合并阶段视同空数组）；
+///   「键缺失」与「显式 null」同义（规范 §3.3 全局约定 2）。
 public struct LibraryPayload: Codable, Equatable, Sendable {
 
     /// 当前快照 schema 版本。读取端只认这个版本，其余明确报错。
@@ -35,6 +39,15 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
     public var userProfile: UserProfileDTO?
     public var checklistItems: [ChecklistItemDTO]
 
+    // MARK: 批次 A 实体（可省略 section：旧备份无这三个键照常恢复，解码后为 nil）
+
+    /// 分包商名录。
+    public var subcontractors: [SubcontractorDTO]?
+    /// 分包商名下专职安全员。
+    public var subcontractorOfficers: [SubcontractorOfficerDTO]?
+    /// 隐患单据。
+    public var hazards: [HazardDTO]?
+
     public init(
         exportedAt: Date,
         projects: [ProjectDTO],
@@ -48,7 +61,10 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
         tags: [TagDTO],
         auditLogs: [AuditLogDTO],
         userProfile: UserProfileDTO?,
-        checklistItems: [ChecklistItemDTO]
+        checklistItems: [ChecklistItemDTO],
+        subcontractors: [SubcontractorDTO]? = nil,
+        subcontractorOfficers: [SubcontractorOfficerDTO]? = nil,
+        hazards: [HazardDTO]? = nil
     ) {
         self.schemaVersion = LibraryPayload.currentSchemaVersion
         self.exportedAt = exportedAt
@@ -64,6 +80,9 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
         self.auditLogs = auditLogs
         self.userProfile = userProfile
         self.checklistItems = checklistItems
+        self.subcontractors = subcontractors
+        self.subcontractorOfficers = subcontractorOfficers
+        self.hazards = hazards
     }
 
     /// 快照里的记录总数（清单的 `recordCount` 与它同源）。
@@ -71,6 +90,8 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
         projects.count + sites.count + categories.count + templates.count
             + watermarkRules.count + captures.count + photos.count + fileAssets.count
             + tags.count + auditLogs.count + (userProfile == nil ? 0 : 1) + checklistItems.count
+            + (subcontractors?.count ?? 0) + (subcontractorOfficers?.count ?? 0)
+            + (hazards?.count ?? 0)
     }
 
     // MARK: 编解码
@@ -445,5 +466,151 @@ public struct ChecklistItemDTO: Codable, Equatable, Sendable {
         self.isBuiltIn = isBuiltIn
         self.sortOrder = sortOrder
         self.createdAt = createdAt
+    }
+}
+
+// MARK: - 批次 A 实体 DTO（分包商 / 专职安全员 / 隐患）
+
+/// 分包商。工程引用按 id；名下安全员与隐患分别在各自 DTO 里反向引用。
+public struct SubcontractorDTO: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var managerName: String?
+    public var phone: String?
+    /// 施工人数。0 = 未知（不编造，合规检查按未知豁免）。
+    public var workerCount: Int
+    public var qualification: String?
+    /// 状态枚举 raw（§5.2）：`on_record` / `discharged`。
+    public var statusRaw: String
+    public var createdAt: Date
+    /// 所属工程。
+    public var projectId: String?
+
+    public init(
+        id: String,
+        name: String,
+        managerName: String?,
+        phone: String?,
+        workerCount: Int,
+        qualification: String?,
+        statusRaw: String,
+        createdAt: Date,
+        projectId: String?
+    ) {
+        self.id = id
+        self.name = name
+        self.managerName = managerName
+        self.phone = phone
+        self.workerCount = workerCount
+        self.qualification = qualification
+        self.statusRaw = statusRaw
+        self.createdAt = createdAt
+        self.projectId = projectId
+    }
+}
+
+/// 分包商名下的专职安全员。所属分包商引用按 id（悬挂引用恢复时置空，不阻断）。
+public struct SubcontractorOfficerDTO: Codable, Equatable, Sendable {
+    public var id: String
+    public var name: String
+    public var phone: String?
+    /// 是否持证（专职安全员证书）。
+    public var isCertified: Bool
+    /// 所属分包商。
+    public var subcontractorId: String?
+
+    public init(
+        id: String,
+        name: String,
+        phone: String?,
+        isCertified: Bool,
+        subcontractorId: String?
+    ) {
+        self.id = id
+        self.name = name
+        self.phone = phone
+        self.isCertified = isCertified
+        self.subcontractorId = subcontractorId
+    }
+}
+
+/// 隐患单据。分包商/工程引用按 id；整改前后证据按记录 id 数组单侧表达
+/// （与 `CaptureDTO.tagIds` 同款：多对多/对多引用只落在隐患一侧，避免两处记录矛盾）。
+public struct HazardDTO: Codable, Equatable, Sendable {
+    public var id: String
+    /// 所属工程（索引语义，与 `CaptureDTO.projectId` 同款，非关系强绑定）。
+    public var projectId: String?
+    /// 自动编号，如「安字第 261219-01 号」。
+    public var number: String
+    /// 受检单位（责任分包商）。`nil` = 未指派，或分包商已删除（.nullify 后导出为空）。
+    public var subcontractorId: String?
+    public var content: String
+    public var location: String?
+    public var rectificationAdvice: String?
+    /// 整改时限（通知单口径）。`nil` = 未限定。
+    public var deadline: Date?
+    public var issuedBy: String?
+    /// 状态枚举 raw（§5.2）：`open` / `pending_review` / `closed` / `overdue` / `major`。
+    public var statusRaw: String
+    /// 通知单号。与 `number` 可同值可不同（补录历史单据）。
+    public var noticeNumber: String?
+    public var createdAt: Date
+
+    // MARK: 重大隐患治理方案五要素（853 号令 §17）
+
+    public var majorMeasures: String?
+    public var majorResponsibility: String?
+    public var majorFunds: String?
+    /// 治理方案时限（方案口径，与通知单口径的 `deadline` 分列）。
+    public var majorPlanDeadline: Date?
+    public var majorEmergencyPlan: String?
+
+    // MARK: 整改前后证据（引用 Capture id，导出时升序）
+
+    /// 整改前现状照片的记录 id。恢复时引用的记录不在快照里 → 跳过该引用，不阻断。
+    public var beforeCaptureIds: [String]
+    /// 整改后复核照片的记录 id。同上。
+    public var afterCaptureIds: [String]
+
+    public init(
+        id: String,
+        projectId: String?,
+        number: String,
+        subcontractorId: String?,
+        content: String,
+        location: String?,
+        rectificationAdvice: String?,
+        deadline: Date?,
+        issuedBy: String?,
+        statusRaw: String,
+        noticeNumber: String?,
+        createdAt: Date,
+        majorMeasures: String?,
+        majorResponsibility: String?,
+        majorFunds: String?,
+        majorPlanDeadline: Date?,
+        majorEmergencyPlan: String?,
+        beforeCaptureIds: [String],
+        afterCaptureIds: [String]
+    ) {
+        self.id = id
+        self.projectId = projectId
+        self.number = number
+        self.subcontractorId = subcontractorId
+        self.content = content
+        self.location = location
+        self.rectificationAdvice = rectificationAdvice
+        self.deadline = deadline
+        self.issuedBy = issuedBy
+        self.statusRaw = statusRaw
+        self.noticeNumber = noticeNumber
+        self.createdAt = createdAt
+        self.majorMeasures = majorMeasures
+        self.majorResponsibility = majorResponsibility
+        self.majorFunds = majorFunds
+        self.majorPlanDeadline = majorPlanDeadline
+        self.majorEmergencyPlan = majorEmergencyPlan
+        self.beforeCaptureIds = beforeCaptureIds
+        self.afterCaptureIds = afterCaptureIds
     }
 }

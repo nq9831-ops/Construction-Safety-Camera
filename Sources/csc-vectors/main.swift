@@ -38,6 +38,11 @@ let d2 = Date(timeIntervalSince1970: 1_760_000_100) // 照片记录 capturedAt
 let d3 = Date(timeIntervalSince1970: 1_760_000_200) // 视频记录 capturedAt
 let d4 = Date(timeIntervalSince1970: 1_760_000_300) // 审计 at
 let d5 = Date(timeIntervalSince1970: 1_760_000_400) // 词条 createdAt
+let d6 = Date(timeIntervalSince1970: 1_760_000_500) // case-5 分包商/隐患 createdAt
+let d7 = Date(timeIntervalSince1970: 1_760_100_000) // case-5 整改时限 deadline
+let d8 = Date(timeIntervalSince1970: 1_760_100_500) // case-5 治理方案时限 majorPlanDeadline
+let d9 = Date(timeIntervalSince1970: 1_760_000_600) // case-5 整改前记录 capturedAt
+let d10 = Date(timeIntervalSince1970: 1_760_000_700) // case-5 整改后记录 capturedAt
 let exportedAt = Date(timeIntervalSince1970: 1_760_001_000)
 let manifestCreatedAt = Date(timeIntervalSince1970: 1_760_001_500)
 
@@ -107,6 +112,12 @@ let videoPlain = patternBytes(count: 2048) { UInt8(($0 * 31 + 7) % 251) }
 let videoWatermarkedPlain = patternBytes(count: 4096) { UInt8(($0 * 17 + 99) % 253) }
 let mapTile = try tinyPNG()
 
+// case-5（分包商 + 隐患）的整改前/后证据明文：四张互不相同的纯色 JPEG。
+let hazardBeforePlain = try solidJPEG(width: 64, height: 48, red: 0.9, green: 0.5, blue: 0.1)
+let hazardBeforeWatermarkedPlain = try solidJPEG(width: 80, height: 60, red: 0.5, green: 0.3, blue: 0.1)
+let hazardAfterPlain = try solidJPEG(width: 64, height: 48, red: 0.1, green: 0.6, blue: 0.9)
+let hazardAfterWatermarkedPlain = try solidJPEG(width: 80, height: 60, red: 0.1, green: 0.3, blue: 0.5)
+
 // MARK: 密钥派生（打印进 README 的期望中间值）
 
 let kek = try BackupKeyWrapper.deriveWrapKey(password: password, salt: salt, iterations: iterations)
@@ -138,6 +149,11 @@ let videoRelOriginal = "Videos/cap-vector-video.enc"
 let videoRelWatermarked = "Videos/cap-vector-video-wm.enc"
 let photoThumbRel = "Caches/thumbs/photo-vector-photo@512.jpg"
 let videoThumbRel = "Caches/thumbs/photo-vector-video@512.jpg"
+
+let beforeRelOriginal = "Photos/original/cap-vector-before.enc"
+let beforeRelWatermarked = "Photos/watermarked/cap-vector-before.enc"
+let afterRelOriginal = "Photos/original/cap-vector-after.enc"
+let afterRelWatermarked = "Photos/watermarked/cap-vector-after.enc"
 
 var checklist: [ChecklistItemDTO] = []
 var checklistSeed = 0
@@ -233,11 +249,108 @@ let richPayload = LibraryPayload(
         hasSeenOnboarding: true),
     checklistItems: checklist)
 
+// MARK: case-5：分包商 + 专职安全员 + 隐患（含整改前后证据引用）
+//
+// 覆盖批次 A 三个新实体的全部 DTO 字段：分包商（在册/清退两种状态、配比人数）、
+// 专职安全员（持证/未持证）、隐患（编号/时限/五要素/整改前后 Capture 引用）。
+// 模板/规则/标签/词条/配置省略（空数组/缺省键），聚焦新 section 本身。
+
+let case5Payload = LibraryPayload(
+    exportedAt: exportedAt,
+    projects: [ProjectDTO(id: "proj-vector-1", name: "厦沙高速", createdAt: d1)],
+    sites: [], categories: categoryNames.enumerated().map { index, entry in
+        CategoryDTO(id: entry.0.rawValue, name: entry.1, sortOrder: index)
+    },
+    templates: [], watermarkRules: [],
+    captures: [
+        CaptureDTO(
+            id: "cap-vector-before", projectId: "proj-vector-1", siteId: nil,
+            categoryId: BuiltInCategory.rectifyBefore.rawValue, templateId: nil,
+            itemName: "整改前现状", projectNameSnapshot: "厦沙高速", siteNameSnapshot: "基坑东侧",
+            capturedAt: d9, lat: 24.79, lng: 118.08,
+            addressCache: "厦门市同安区S206(云洋路)", note: nil, altitude: nil, heading: nil,
+            locationAccuracy: nil, weatherText: nil, mapTileData: nil,
+            deletedAt: nil, isArchived: true, tagIds: []),
+        CaptureDTO(
+            id: "cap-vector-after", projectId: "proj-vector-1", siteId: nil,
+            categoryId: BuiltInCategory.rectifyAfter.rawValue, templateId: nil,
+            itemName: "整改后复核", projectNameSnapshot: "厦沙高速", siteNameSnapshot: "基坑东侧",
+            capturedAt: d10, lat: 24.79, lng: 118.08,
+            addressCache: "厦门市同安区S206(云洋路)", note: nil, altitude: nil, heading: nil,
+            locationAccuracy: nil, weatherText: nil, mapTileData: nil,
+            deletedAt: nil, isArchived: true, tagIds: []),
+    ],
+    photos: [
+        PhotoDTO(
+            id: "photo-vector-before", roleRaw: PhotoRole.before.rawValue,
+            originalPath: beforeRelOriginal, watermarkedPath: beforeRelWatermarked,
+            originalHash: BackupHashing.sha256Hex(of: hazardBeforePlain),
+            thumbPath: nil, durationSeconds: nil, captureId: "cap-vector-before"),
+        PhotoDTO(
+            id: "photo-vector-after", roleRaw: PhotoRole.after.rawValue,
+            originalPath: afterRelOriginal, watermarkedPath: afterRelWatermarked,
+            originalHash: BackupHashing.sha256Hex(of: hazardAfterPlain),
+            thumbPath: nil, durationSeconds: nil, captureId: "cap-vector-after"),
+    ],
+    fileAssets: [
+        FileAssetDTO(id: "asset-vector-before-original", kindRaw: FileAssetKind.original.rawValue,
+                     relPath: beforeRelOriginal, isEncrypted: true,
+                     byteSize: hazardBeforePlain.count, photoId: "photo-vector-before"),
+        FileAssetDTO(id: "asset-vector-before-watermarked", kindRaw: FileAssetKind.watermarked.rawValue,
+                     relPath: beforeRelWatermarked, isEncrypted: true,
+                     byteSize: hazardBeforeWatermarkedPlain.count, photoId: "photo-vector-before"),
+        FileAssetDTO(id: "asset-vector-after-original", kindRaw: FileAssetKind.original.rawValue,
+                     relPath: afterRelOriginal, isEncrypted: true,
+                     byteSize: hazardAfterPlain.count, photoId: "photo-vector-after"),
+        FileAssetDTO(id: "asset-vector-after-watermarked", kindRaw: FileAssetKind.watermarked.rawValue,
+                     relPath: afterRelWatermarked, isEncrypted: true,
+                     byteSize: hazardAfterWatermarkedPlain.count, photoId: "photo-vector-after"),
+    ],
+    tags: [], auditLogs: [], userProfile: nil, checklistItems: [],
+    subcontractors: [
+        SubcontractorDTO(
+            id: "sub-vector-1", name: "模板脚手架分包", managerName: "赵队长",
+            phone: "13800000001", workerCount: 120,
+            qualification: "模板脚手架专业承包不分等级",
+            statusRaw: SubcontractorStatus.onRecord.rawValue, createdAt: d6,
+            projectId: "proj-vector-1"),
+        SubcontractorDTO(
+            id: "sub-vector-2", name: "土方退场分包", managerName: nil, phone: nil,
+            workerCount: 0, qualification: nil,
+            statusRaw: SubcontractorStatus.discharged.rawValue, createdAt: d6,
+            projectId: "proj-vector-1"),
+    ],
+    subcontractorOfficers: [
+        SubcontractorOfficerDTO(
+            id: "off-vector-1", name: "张安全员", phone: "13900000001",
+            isCertified: true, subcontractorId: "sub-vector-1"),
+        SubcontractorOfficerDTO(
+            id: "off-vector-2", name: "李安全员", phone: nil,
+            isCertified: false, subcontractorId: "sub-vector-1"),
+    ],
+    hazards: [
+        HazardDTO(
+            id: "hz-vector-1", projectId: "proj-vector-1",
+            number: "安字第 261219-01 号", subcontractorId: "sub-vector-1",
+            content: "临边防护缺失", location: "2#楼东侧 12 层临边",
+            rectificationAdvice: "补装定型化防护栏杆", deadline: d7, issuedBy: "王工",
+            statusRaw: HazardStatus.open.rawValue, noticeNumber: "安字第 261219-01 号",
+            createdAt: d6,
+            majorMeasures: "卸载+加密监测",
+            majorResponsibility: "模板脚手架分包（责任人：赵队长）",
+            majorFunds: "安全文明施工费列支",
+            majorPlanDeadline: d8, majorEmergencyPlan: "按应急预案 A-3 执行",
+            beforeCaptureIds: ["cap-vector-before"], afterCaptureIds: ["cap-vector-after"]),
+    ])
+
 // MARK: 组包（与 BackupRestoreFlowTests 的组包路径同构）
 
 let crypto = try FileCrypto(keyData: masterKey)
 
-func buildPackage(_ payload: LibraryPayload) throws -> (
+func buildPackage(
+    _ payload: LibraryPayload,
+    media: [(relPath: String, plain: Data)]
+) throws -> (
     manifestData: Data, envelopeData: Data, libraryCipher: Data, payloadData: Data,
     entries: [BackupFileEntry], media: [(relPath: String, cipher: Data)]
 ) {
@@ -246,13 +359,10 @@ func buildPackage(_ payload: LibraryPayload) throws -> (
     let payloadData = try payload.encoded()
     let libraryCipher = try crypto.encrypt(payloadData)
 
-    let media: [(String, Data)] = [
-        (photoRelOriginal, try crypto.encrypt(photoPlain)),
-        (photoRelWatermarked, try crypto.encrypt(photoWatermarkedPlain)),
-        (videoRelOriginal, try crypto.encrypt(videoPlain)),
-        (videoRelWatermarked, try crypto.encrypt(videoWatermarkedPlain)),
-    ]
-    let entries = media.map { relPath, cipher in
+    let ciphers: [(String, Data)] = try media.map { relPath, plain in
+        (relPath, try crypto.encrypt(plain))
+    }
+    let entries = ciphers.map { relPath, cipher in
         BackupFileEntry(
             path: relPath, byteCount: cipher.count,
             sha256: BackupHashing.sha256Hex(of: cipher))
@@ -264,12 +374,26 @@ func buildPackage(_ payload: LibraryPayload) throws -> (
         masterKey: masterKey, wrapKey: kek, salt: salt, iterations: iterations)
     return (
         try manifest.encoded(), try envelope.encoded(), libraryCipher, payloadData, entries,
-        media.map { ($0.0, $0.1) }
+        ciphers.map { ($0.0, $0.1) }
     )
 }
 
-let case1 = try buildPackage(emptyPayload)
-let case2 = try buildPackage(richPayload)
+let case2Media: [(relPath: String, plain: Data)] = [
+    (photoRelOriginal, photoPlain),
+    (photoRelWatermarked, photoWatermarkedPlain),
+    (videoRelOriginal, videoPlain),
+    (videoRelWatermarked, videoWatermarkedPlain),
+]
+let case5Media: [(relPath: String, plain: Data)] = [
+    (beforeRelOriginal, hazardBeforePlain),
+    (beforeRelWatermarked, hazardBeforeWatermarkedPlain),
+    (afterRelOriginal, hazardAfterPlain),
+    (afterRelWatermarked, hazardAfterWatermarkedPlain),
+]
+
+let case1 = try buildPackage(emptyPayload, media: [])
+let case2 = try buildPackage(richPayload, media: case2Media)
+let case5 = try buildPackage(case5Payload, media: case5Media)
 
 // MARK: 写盘
 
@@ -304,15 +428,29 @@ for (index, (relPath, cipher)) in case2.media.enumerated() {
     try write(bytes, to: case4Dir.appendingPathComponent("files/\(relPath)"))
 }
 
+// case-5：分包商 + 专职安全员 + 隐患（批次 A 实体的完整样本）。
+let case5Dir = try clearAndMakeDir("case-5-subcontractor-hazard")
+try write(case5.manifestData, to: case5Dir.appendingPathComponent("manifest.json"))
+try write(case5.envelopeData, to: case5Dir.appendingPathComponent("key.wrap"))
+try write(case5.libraryCipher, to: case5Dir.appendingPathComponent("library.enc"))
+for (relPath, cipher) in case5.media {
+    try write(cipher, to: case5Dir.appendingPathComponent("files/\(relPath)"))
+}
+
 // 明文参照（实现方解密后应逐字节等于的文件）。
 let plainDir = try clearAndMakeDir("plaintext")
 try write(photoPlain, to: plainDir.appendingPathComponent("photo-original.jpg"))
 try write(photoWatermarkedPlain, to: plainDir.appendingPathComponent("photo-watermarked.jpg"))
 try write(videoPlain, to: plainDir.appendingPathComponent("video-original.bin"))
 try write(videoWatermarkedPlain, to: plainDir.appendingPathComponent("video-watermarked.bin"))
+try write(hazardBeforePlain, to: plainDir.appendingPathComponent("hazard-before-original.jpg"))
+try write(hazardBeforeWatermarkedPlain, to: plainDir.appendingPathComponent("hazard-before-watermarked.jpg"))
+try write(hazardAfterPlain, to: plainDir.appendingPathComponent("hazard-after-original.jpg"))
+try write(hazardAfterWatermarkedPlain, to: plainDir.appendingPathComponent("hazard-after-watermarked.jpg"))
 // 与加密入参同一份字节（见 buildPackage 内的说明）。
 try write(case1.payloadData, to: plainDir.appendingPathComponent("library-case-1.json"))
 try write(case2.payloadData, to: plainDir.appendingPathComponent("library-case-2.json"))
+try write(case5.payloadData, to: plainDir.appendingPathComponent("library-case-5.json"))
 
 // MARK: 汇总输出（README.md 的期望中间值从这里抄）
 
@@ -334,13 +472,19 @@ print("manifestCreatedAt : \(iso.string(from: manifestCreatedAt))")
 print("case1.recordCount : \(emptyPayload.recordCount)")
 print("case2.recordCount : \(richPayload.recordCount)")
 print("case2.checklist   : \(checklist.count) 条内置词条")
+print("case5.recordCount : \(case5Payload.recordCount)")
 print("")
 print("== 明文 SHA-256 ==")
 for (name, data) in [
     ("photo-original.jpg", photoPlain), ("photo-watermarked.jpg", photoWatermarkedPlain),
     ("video-original.bin", videoPlain), ("video-watermarked.bin", videoWatermarkedPlain),
+    ("hazard-before-original.jpg", hazardBeforePlain),
+    ("hazard-before-watermarked.jpg", hazardBeforeWatermarkedPlain),
+    ("hazard-after-original.jpg", hazardAfterPlain),
+    ("hazard-after-watermarked.jpg", hazardAfterWatermarkedPlain),
     ("library-case-1.json", case1.payloadData),
     ("library-case-2.json", case2.payloadData),
+    ("library-case-5.json", case5.payloadData),
 ] {
     print("\(name) len=\(data.count) sha256=\(BackupHashing.sha256Hex(of: data))")
 }
@@ -349,9 +493,13 @@ print("== 密文 SHA-256（= 清单 files[].sha256）==")
 for entry in case2.entries {
     print("\(entry.path) byteCount=\(entry.byteCount) sha256=\(entry.sha256)")
 }
+for entry in case5.entries {
+    print("\(entry.path) byteCount=\(entry.byteCount) sha256=\(entry.sha256)")
+}
 print("corrupted(0x01 翻转) sha256=\(BackupHashing.sha256Hex(of: corruptedOriginal))")
 print("case-1 library.enc len=\(case1.libraryCipher.count) sha256=\(BackupHashing.sha256Hex(of: case1.libraryCipher))")
 print("case-2 library.enc len=\(case2.libraryCipher.count) sha256=\(BackupHashing.sha256Hex(of: case2.libraryCipher))")
+print("case-5 library.enc len=\(case5.libraryCipher.count) sha256=\(BackupHashing.sha256Hex(of: case5.libraryCipher))")
 print("")
 print("== 快速自检 ==")
 // 解封往返
@@ -367,6 +515,8 @@ do {
 // 库密文解密
 let plainAgain = try crypto.decrypt(case2.libraryCipher)
 print("decrypt(library.enc) == 明文 JSON : \(plainAgain == case2.payloadData)")
+let plainAgain5 = try crypto.decrypt(case5.libraryCipher)
+print("decrypt(case-5 library.enc) == 明文 JSON : \(plainAgain5 == case5.payloadData)")
 // 媒体解密
 let photoAgain = try crypto.decrypt(case2.media[0].1)
 print("decrypt(Photos/original/…) == 明文 JPEG : \(photoAgain == photoPlain)")
