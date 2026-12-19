@@ -22,11 +22,30 @@ struct LedgerRow: Identifiable {
     let photoCount: Int
     let videoCount: Int
     let photos: [PhotoDTO]
+    /// 责任分包商名（快照扩展字段；包里没有该数据时为 nil，界面按「有则显」降级）。
+    let subcontractorName: String?
+    /// 关联的隐患单据（编号 + 状态 raw）。空数组 = 包里没有隐患数据或本记录无关联。
+    let hazardRefs: [ExtendedSnapshot.HazardRef]
 
     var id: String { captureID }
 
     /// 栏目中文名（排序列用字符串）。
     var categoryName: String { MSCategory.name(for: categoryID) }
+
+    /// 隐患列的展示文案：`安字第 261219-01 号 · 未整改`，多条用「；」连。
+    /// 无关联隐患为 nil（表格显示「—」）。
+    var hazardSummary: String? {
+        guard !hazardRefs.isEmpty else { return nil }
+        return hazardRefs
+            .map { "\($0.number) · \(MSHazard.statusName($0.status))" }
+            .joined(separator: "；")
+    }
+
+    /// 隐患列的排序键（无隐患排「—」语义：空串）。
+    var hazardText: String { hazardSummary ?? "" }
+
+    /// 分包商列的排序键。
+    var subcontractorText: String { subcontractorName ?? "" }
 
     /// 归档状态的展示与语义：回收站 > 待归档 > 已归档。
     var archiveState: ArchiveState {
@@ -51,16 +70,18 @@ struct LedgerRow: Identifiable {
         }
     }
 
-    /// 从快照构造（含工程/地点名的解析）。
+    /// 从快照构造（含工程/地点名的解析；扩展字段无数据时按「无」处理）。
     static func make(
         from capture: CaptureDTO,
         photos: [PhotoDTO],
         projectNames: [String: String],
-        siteNames: [String: String]
+        siteNames: [String: String],
+        extended: ExtendedSnapshot
     ) -> LedgerRow {
         let related = photos.filter { $0.captureId == capture.id }
         let projectName = capture.projectId.flatMap { projectNames[$0] } ?? capture.projectNameSnapshot
         let siteName = capture.siteId.flatMap { siteNames[$0] } ?? capture.siteNameSnapshot
+        let subcontractorID = extended.subcontractorByCapture[capture.id]
         return LedgerRow(
             captureID: capture.id,
             capturedAt: capture.capturedAt,
@@ -75,7 +96,9 @@ struct LedgerRow: Identifiable {
             isTrashed: capture.deletedAt != nil,
             photoCount: related.filter { !$0.isVideo }.count,
             videoCount: related.filter { $0.isVideo }.count,
-            photos: related
+            photos: related,
+            subcontractorName: subcontractorID.flatMap { extended.subcontractorNames[$0] },
+            hazardRefs: extended.hazardsByCapture[capture.id] ?? []
         )
     }
 }
@@ -115,9 +138,11 @@ struct LedgerFilter: Equatable {
 enum LedgerQuery {
 
     /// 查询行（已应用筛选；基础顺序 = 时间倒序，并列时按 id 兜底）。
+    /// `extended` 是快照的扩展字段视图（分包商/隐患关联），缺省按无数据处理。
     static func rows(
         from payload: LibraryPayload,
-        filter: LedgerFilter
+        filter: LedgerFilter,
+        extended: ExtendedSnapshot = ExtendedSnapshot()
     ) -> [LedgerRow] {
         let projectNames = nameMap(of: payload.projects, keyPath: \.id, valuePath: \.name)
         let siteNames = nameMap(of: payload.sites, keyPath: \.id, valuePath: \.name)
@@ -154,7 +179,8 @@ enum LedgerQuery {
                 from: capture,
                 photos: photosByCapture[capture.id] ?? [],
                 projectNames: projectNames,
-                siteNames: siteNames
+                siteNames: siteNames,
+                extended: extended
             ))
         }
 

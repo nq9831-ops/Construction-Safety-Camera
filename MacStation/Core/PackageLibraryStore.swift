@@ -92,6 +92,8 @@ final class PackageLibraryStore: ObservableObject {
     }
     /// 激活包的库快照（只读）。
     @Published private(set) var activePayload: LibraryPayload?
+    /// 激活包的扩展字段视图（分包商/隐患关联；现状包为空视图）。
+    @Published private(set) var activeExtended: ExtendedSnapshot = ExtendedSnapshot()
     /// 激活包的库加载阶段。
     @Published private(set) var payloadPhase: PayloadPhase = .empty
     /// 导入流程阶段。
@@ -189,10 +191,11 @@ final class PackageLibraryStore: ObservableObject {
                 return
             }
 
-            // 2. 解密库快照并解码（大 JSON，后台）。
-            let payload = try await Self.run {
-                try PackageIO.loadPayload(from: folder, masterKey: masterKey)
+            // 2. 解密库快照并解码（大 JSON，后台）；同一次解密顺带摘扩展字段。
+            let snapshot = try await Self.run {
+                try PackageIO.loadSnapshot(from: folder, masterKey: masterKey)
             }
+            let payload = snapshot.payload
 
             // 3. 复制整包到本地存储区（字节级进度，后台线程回调）。
             let packageID = UUID().uuidString
@@ -235,6 +238,7 @@ final class PackageLibraryStore: ObservableObject {
             packages.insert(entry, at: 0)
             activeMasterKey = masterKey
             activePayload = payload
+            activeExtended = snapshot.extended
             payloadPhase = .ready
             activePackageID = packageID
             persistIndex()
@@ -274,6 +278,7 @@ final class PackageLibraryStore: ObservableObject {
         activePackageID = id
         activePayload = nil
         activeMasterKey = nil
+        activeExtended = ExtendedSnapshot()
         reloadActivePayload()
     }
 
@@ -294,13 +299,14 @@ final class PackageLibraryStore: ObservableObject {
         }
         Task {
             do {
-                let payload = try await Self.run {
-                    try PackageIO.loadPayload(from: package.localDirectory, masterKey: masterKey)
+                let snapshot = try await Self.run {
+                    try PackageIO.loadSnapshot(from: package.localDirectory, masterKey: masterKey)
                 }
                 // 用户可能在中途切换了包：加载完成时校验还是当前激活包，不是就丢弃。
                 guard activePackageID == package.id else { return }
                 activeMasterKey = masterKey
-                activePayload = payload
+                activePayload = snapshot.payload
+                activeExtended = snapshot.extended
                 payloadPhase = .ready
             } catch let error as PackageImportError {
                 guard activePackageID == package.id else { return }
@@ -323,8 +329,8 @@ final class PackageLibraryStore: ObservableObject {
                 let masterKey = try await Self.run {
                     try PackageIO.masterKey(from: package.localDirectory, password: trimmed)
                 }
-                let payload = try await Self.run {
-                    try PackageIO.loadPayload(from: package.localDirectory, masterKey: masterKey)
+                let snapshot = try await Self.run {
+                    try PackageIO.loadSnapshot(from: package.localDirectory, masterKey: masterKey)
                 }
                 try? KeychainKeyStore(
                     service: Self.keychainService,
@@ -332,7 +338,8 @@ final class PackageLibraryStore: ObservableObject {
                 ).store(masterKey)
                 guard activePackageID == package.id else { return }
                 activeMasterKey = masterKey
-                activePayload = payload
+                activePayload = snapshot.payload
+                activeExtended = snapshot.extended
                 payloadPhase = .ready
             } catch let error as PackageImportError {
                 payloadPhase = .failed(error.errorDescription ?? "\(error)")
@@ -355,6 +362,7 @@ final class PackageLibraryStore: ObservableObject {
         if activePackageID == id {
             activePayload = nil
             activeMasterKey = nil
+            activeExtended = ExtendedSnapshot()
             // 有别的包就切到最新的，否则空态。
             activePackageID = packages.first?.id
             reloadActivePayload()

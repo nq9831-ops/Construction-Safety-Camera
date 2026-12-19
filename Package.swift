@@ -36,6 +36,7 @@ let package = Package(
                 "Core/BackupPackage.swift",
                 "Core/PackageIO.swift",
                 "Core/PackageLibraryStore.swift",
+                "Core/ExtendedSnapshot.swift",
                 "Ledger/LedgerQuery.swift",
                 "Verify/VerificationEngine.swift",
                 "Report/WeeklyReportBuilder.swift",

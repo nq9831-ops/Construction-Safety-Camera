@@ -46,7 +46,8 @@ struct LedgerPaneView: View {
     // MARK: 表格
 
     private func ledgerTable(_ payload: LibraryPayload) -> some View {
-        let rows = LedgerQuery.rows(from: payload, filter: filter)
+        let extended = store.activeExtended
+        let rows = LedgerQuery.rows(from: payload, filter: filter, extended: extended)
             .sorted(using: sortOrder)
         return VStack(spacing: 0) {
             statusStrip(rows: rows)
@@ -80,6 +81,17 @@ struct LedgerPaneView: View {
                             .font(.system(size: 12))
                     }
                     .width(min: 120, ideal: 200)
+
+                    // 「隐患」列：包里有隐患关联数据就显「编号 · 状态」，没有就显「—」。
+                    // （条件显列的 buildIf 要 macOS 14.4，本 target 钉在 14.0，
+                    // 因此常驻列、按数据有无决定内容。）
+                    TableColumn("隐患", value: \.hazardText) { row in
+                        Text(row.hazardSummary ?? "—")
+                            .font(.system(size: 12))
+                            .foregroundStyle(row.hazardSummary == nil ? MSToken.text2 : MSToken.text)
+                            .lineLimit(1)
+                    }
+                    .width(min: 96, ideal: 150)
 
                     TableColumn("工程", value: \.projectName) { row in
                         Text(row.projectName)

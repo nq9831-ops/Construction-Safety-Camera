@@ -60,6 +60,25 @@ enum MSCategory {
     }
 }
 
+// MARK: - 隐患状态展示
+
+/// 隐患状态机（CSCore `HazardStatus`）的中文名映射。
+/// 与 App 侧栏目文案同款约定：数据库里始终是 raw，这里只翻译给人看。
+enum MSHazard {
+
+    /// raw → 中文名。未知 raw 原样返回，不编造状态。
+    static func statusName(_ raw: String) -> String {
+        switch HazardStatus(rawValue: raw) {
+        case .open: "未整改"
+        case .pendingReview: "待复查"
+        case .closed: "已闭环"
+        case .overdue: "超期"
+        case .major: "重大隐患"
+        case nil: raw
+        }
+    }
+}
+
 // MARK: - 时间格式
 
 /// 统一时间格式：`yyyy-MM-dd HH:mm(:ss)`，与烧进水印的时间逐字一致

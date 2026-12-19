@@ -82,6 +82,14 @@ enum PackageIO {
 
     /// 解密 library.enc 并解码全库快照。主密钥不匹配时给出明确错误。
     static func loadPayload(from folder: URL, masterKey: Data) throws -> LibraryPayload {
+        try loadSnapshot(from: folder, masterKey: masterKey).payload
+    }
+
+    /// 解密 library.enc，一次解出主快照 + 扩展字段视图（共享同一次解密）。
+    static func loadSnapshot(
+        from folder: URL,
+        masterKey: Data
+    ) throws -> (payload: LibraryPayload, extended: ExtendedSnapshot) {
         let url = folder.appendingPathComponent(libraryName)
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw PackageImportError.malformed("备份包缺少 library.enc，库快照缺失")
@@ -90,7 +98,8 @@ enum PackageIO {
             let cipher = try Data(contentsOf: url)
             let crypto = try FileCrypto(keyData: masterKey)
             let plain = try crypto.decrypt(cipher)
-            return try LibraryPayload.decode(from: plain)
+            let payload = try LibraryPayload.decode(from: plain)
+            return (payload, ExtendedSnapshot.decode(fromPlain: plain))
         } catch let error as BackupFormatError {
             throw PackageImportError.malformed(describe(error))
         } catch {
