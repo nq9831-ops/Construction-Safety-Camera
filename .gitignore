@@ -56,3 +56,6 @@ ControlWidget/Info.plist
 
 # XcodeGen 生成的主 App Info.plist（配置源在 project.yml 的 info 段）
 App/Info.plist
+
+# AI 工具本地目录（非项目内容）
+.workbuddy-ai/
