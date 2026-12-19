@@ -9,6 +9,7 @@
 | [`prd.md`](prd.md) | **要做什么**——需求原文：问题定义、场景、功能规格、非功能需求、风险、验收清单 | 需求变更时由需求方修订；**实现层的修正不写在这里** |
 | [`architecture.md`](architecture.md) | **系统长什么样**——三条不可妥协约束、分层与依赖方向、核心建模原则、数据模型与字段语义 | 数据结构或模块边界变化时 |
 | [`roadmap.md`](roadmap.md) | **按什么顺序做、怎么验收**——现状基线、调研事实基础（竞品+法规日历）、迭代总案批次 A–I、里程碑、PRD 表述修正、验证边界 | 计划推进或验证结论变化时 |
+| [`backup-format-spec-v1.md`](backup-format-spec-v1.md) | **跨平台怎么对接**——备份/交接包格式规范：目录布局、加密信封、manifest/库快照 JSON schema、哈希校验、恢复语义；面向 macOS 管理端、Windows 验真器、Android/鸿蒙拍摄端的格式层实现者 | 备份包结构、加密参数或 DTO 字段变化时；测试向量见 `docs/vectors/` |
 | [`ui-design.md`](ui-design.md) | **界面怎么做**——设计原则、视觉 token、五个界面线框、验收判据、竞品实测结论 | 界面方案变化时 |
 | [`apple-resources.md`](apple-resources.md) | **遵守哪些 Apple 规范**——官方硬性约束、相关示例代码索引、设计与字体资源、落到代码层的约定 | 引入新系统能力时 |
 

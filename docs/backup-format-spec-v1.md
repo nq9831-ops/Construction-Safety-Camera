@@ -33,10 +33,15 @@
 
 ### 1.1 已知偏差（实现方必须按本规范执行）
 
-现行 iOS 编排器 `CloudBackupStore.performBackup` 上传媒体文件时直接写到
-`<库内相对路径>`（**没有 `files/` 前缀**），而恢复端、测试夹具与本清单结构注释均使用
-`files/<库内相对路径>`。本规范以 `files/` 布局为准（§2），iOS 端需修正上传路径。
-跨平台实现者一律按 `files/` 写、按 `files/` 读。
+历史偏差已修复（commit `e8319de`）：早期 iOS 编排器曾在上传媒体文件时直接写到
+`<库内相对路径>`（缺 `files/` 前缀）。现行 `CloudBackupStore.performBackup` 的
+上传（`provider.upload(data:to:)`）与下载（`provider.download(from:)`）均已统一
+使用 `"files/" + entry.path`，与本规范 §2 的 `files/` 布局一致，无需再修正。
+
+`MacStation/Core/PackageIO.swift` 的 `locateMedia` 仍保留对无 `files/` 前缀旧包的
+回退兼容（`files/<relPath>` 找不到时退回顶层 `<relPath>`）——这是为了不让修复前
+生成的历史备份包失效，不代表当前写入路径还有这个问题。跨平台新实现只需按
+`files/` 写、按 `files/` 读；是否实现旧包回退由各实现自行决定（非强制）。
 
 ---
 
@@ -61,7 +66,7 @@
 | `Photos/original/<captureId>.enc` | 照片原图密文（拍摄管线，`CapturePipeline`） |
 | `Photos/watermarked/<captureId>.enc` | 照片水印成品密文（同上） |
 | `Videos/<captureId>.enc` | 视频源片密文（`VideoPipeline`） |
-| `Videos/<captureId>-wm.enc` | 视频水印版密文（App 层烧录后，`AppEnvironment.burnVideoWatermark`） |
+| `Videos/<captureId>-wm.enc` | 视频水印版密文（App 层烧录后写入，编排逻辑见 `App/Domain/VideoWatermarkBurner.swift`） |
 
 - `<captureId>` 是记录 id（App 生成 UUID 字符串，格式层不校验其形态）。
 - `.enc` 后缀表示「该文件整体是一段 AES-GCM combined 密文」（§3.1）。
