@@ -127,10 +127,17 @@ write_build_number() {
 }
 
 # 1. 检查工作区状态
-if [ -n "$(git status --porcelain)" ]; then
-  echo "错误：git 工作区不干净，请先提交或暂存改动再推送真机：" >&2
-  git status --short >&2
+#    已跟踪文件有改动 → 半成品，直接退出；未跟踪文件（新建的源码、本地工具目录等）
+#    只警告不拦截——构建号递增本身也会让 project.yml 变脏，不能把未跟踪的本地目录当成阻塞。
+if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+  echo "错误：git 工作区有未提交的改动，请先提交或暂存再推送真机：" >&2
+  git status --short --untracked-files=no >&2
   exit 1
+fi
+untracked="$(git status --porcelain | grep '^??' || true)"
+if [ -n "$untracked" ]; then
+  echo "提示：存在未跟踪文件（会参与编译，但不在本次提交里）：" >&2
+  echo "$untracked" >&2
 fi
 
 if ! command -v xcodegen >/dev/null 2>&1; then
