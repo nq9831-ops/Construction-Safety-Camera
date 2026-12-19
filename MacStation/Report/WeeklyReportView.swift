@@ -219,7 +219,12 @@ struct WeeklyReportView: View {
         let start = calendar.startOfDay(for: startDate)
         let end = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: endDate)) ?? endDate
         let interval = DateInterval(start: start, end: end)
-        return WeeklyReportBuilder.aggregate(payload: payload, interval: interval)
+        // 扩展字段视图随激活包走：有分包商数据时明细表自动加「分包商」列。
+        return WeeklyReportBuilder.aggregate(
+            payload: payload,
+            interval: interval,
+            extended: store.activeExtended
+        )
     }
 
     // MARK: 生成

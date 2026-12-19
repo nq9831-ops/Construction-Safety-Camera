@@ -35,11 +35,23 @@ enum WeeklyReportBuilder {
             let projectName: String
             let siteName: String
             let note: String?
+            /// 责任分包商名（快照扩展字段；包里没有该数据时为 nil，报表按「有则显」加列）。
+            let subcontractorName: String?
+        }
+
+        /// 是否存在分包商数据（决定明细表要不要加「分包商」列）。
+        var hasSubcontractorData: Bool {
+            hazardRows.contains { $0.subcontractorName != nil }
         }
     }
 
-    /// 从库快照聚合区间数据。
-    static func aggregate(payload: LibraryPayload, interval: DateInterval) -> WeeklyStats {
+    /// 从库快照聚合区间数据。`extended` 是快照的扩展字段视图
+    /// （分包商/隐患关联；现状 v1 包没有这些数据，缺省按无处理）。
+    static func aggregate(
+        payload: LibraryPayload,
+        interval: DateInterval,
+        extended: ExtendedSnapshot = ExtendedSnapshot()
+    ) -> WeeklyStats {
         let projectNames = Dictionary(
             payload.projects.map { ($0.id, $0.name) },
             uniquingKeysWith: { first, _ in first }
@@ -76,12 +88,16 @@ enum WeeklyReportBuilder {
             .map { capture in
                 let projectName = capture.projectId.flatMap { projectNames[$0] } ?? capture.projectNameSnapshot
                 let siteName = capture.siteId.flatMap { siteNames[$0] } ?? capture.siteNameSnapshot
+                // 记录 id → 责任单位 id → 分包商名（扩展字段；缺失即 nil）。
+                let subcontractorName = extended.subcontractorByCapture[capture.id]
+                    .flatMap { extended.subcontractorNames[$0] }
                 return WeeklyStats.HazardRow(
                     capturedAt: capture.capturedAt,
                     itemName: capture.itemName,
                     projectName: projectName.isEmpty ? "未命名工程" : projectName,
                     siteName: siteName.isEmpty ? "未选地点" : siteName,
-                    note: capture.note
+                    note: capture.note,
+                    subcontractorName: subcontractorName
                 )
             }
 

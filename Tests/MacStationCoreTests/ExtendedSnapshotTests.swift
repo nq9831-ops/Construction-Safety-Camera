@@ -104,3 +104,67 @@ final class ExtendedSnapshotTests: XCTestCase {
         XCTAssertTrue(rows.allSatisfy { $0.subcontractorName == nil && $0.hazardRefs.isEmpty })
     }
 }
+
+// MARK: - 周报接通（分包商列）
+
+extension ExtendedSnapshotTests {
+
+    /// 周报聚合：扩展视图带分包商时，隐患明细行带上责任单位名，报表据此加列。
+    func testWeeklyStatsCarrySubcontractorNames() throws {
+        var extended = ExtendedSnapshot()
+        extended.subcontractorNames["sc-1"] = "华鑫劳务"
+        extended.subcontractorByCapture["c-2"] = "sc-1"
+
+        let payload = TestPackageFactory.makePayload()
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: TestPackageFactory.baseDate)
+        let end = calendar.date(byAdding: .day, value: 3, to: start)!
+        let stats = WeeklyReportBuilder.aggregate(
+            payload: payload,
+            interval: DateInterval(start: start, end: end),
+            extended: extended
+        )
+        let c2Row = try XCTUnwrap(stats.hazardRows.first { $0.itemName == "电线私拉乱接" })
+        XCTAssertEqual(c2Row.subcontractorName, "华鑫劳务")
+        // 有分包商数据 → 报表加「分包商」列。
+        XCTAssertTrue(stats.hasSubcontractorData)
+
+        // 无扩展视图（现状 v1 包）→ 不加列，行为与之前一致。
+        let plainStats = WeeklyReportBuilder.aggregate(
+            payload: payload,
+            interval: DateInterval(start: start, end: end)
+        )
+        XCTAssertFalse(plainStats.hasSubcontractorData)
+        XCTAssertTrue(plainStats.hazardRows.allSatisfy { $0.subcontractorName == nil })
+    }
+
+    /// 周报 PDF 冒烟：带分包商列的版式能出完整文档。
+    func testWeeklyReportPDFWithSubcontractorColumn() throws {
+        var extended = ExtendedSnapshot()
+        extended.subcontractorNames["sc-1"] = "华鑫劳务"
+        extended.subcontractorByCapture["c-2"] = "sc-1"
+        extended.subcontractorByCapture["c-3"] = "sc-1"
+
+        let payload = TestPackageFactory.makePayload()
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: TestPackageFactory.baseDate)
+        let end = calendar.date(byAdding: .day, value: 3, to: start)!
+        let stats = WeeklyReportBuilder.aggregate(
+            payload: payload,
+            interval: DateInterval(start: start, end: end),
+            extended: extended
+        )
+        let data = WeeklyReportPDF.build(
+            stats: stats,
+            header: WeeklyReportPDF.HeaderInfo(
+                companyName: "××建设集团有限公司",
+                projectName: "滨江住宅楼",
+                editor: "张三",
+                reviewer: "李四"
+            ),
+            packageName: "测试机 · 2026-12-19"
+        )
+        XCTAssertFalse(data.isEmpty)
+        XCTAssertTrue(String(data: data.prefix(5), encoding: .ascii)?.hasPrefix("%PDF") ?? false)
+    }
+}

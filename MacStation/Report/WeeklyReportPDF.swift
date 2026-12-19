@@ -34,9 +34,18 @@ enum WeeklyReportPDF {
     /// 明细表行高（单行截断）。
     private static let rowHeight: CGFloat = 18
     /// 明细表列宽（占比，总和 1）：时间 / 检查项 / 工程 / 地点 / 备注。
-    private static let hazardColumns: [(title: String, ratio: CGFloat)] = [
+    private static let baseHazardColumns: [(title: String, ratio: CGFloat)] = [
         ("时间", 0.17), ("检查项", 0.24), ("工程", 0.20), ("地点", 0.17), ("备注", 0.22),
     ]
+    /// 带「分包商」列的六列版：责任单位要给足辨识宽度，其余列按比例让。
+    private static let subcontractorHazardColumns: [(title: String, ratio: CGFloat)] = [
+        ("时间", 0.15), ("检查项", 0.19), ("分包商", 0.14), ("工程", 0.17), ("地点", 0.14), ("备注", 0.21),
+    ]
+
+    /// 「有则显」：隐患明细里有分包商数据才挂该列。
+    private static func hazardColumns(hasSubcontractor: Bool) -> [(title: String, ratio: CGFloat)] {
+        hasSubcontractor ? subcontractorHazardColumns : baseHazardColumns
+    }
     /// 隐患明细表标题块占用高度（标题 + 表头 + 间距）。
     private static let hazardHeaderHeight: CGFloat = 66
 
@@ -50,6 +59,7 @@ enum WeeklyReportPDF {
         let perPage = rowsPerPage()
         let detailPages = max(1, Int(ceil(Double(stats.hazardRows.count) / Double(perPage))))
         let totalPages = 1 + detailPages
+        let hazardColumns = Self.hazardColumns(hasSubcontractor: stats.hasSubcontractorData)
 
         guard let canvas = PDFCanvas.open(totalPages: totalPages) else { return Data() }
 
@@ -136,13 +146,13 @@ enum WeeklyReportPDF {
                 top: detailTop - 24, fontSize: 16, bold: true
             )
             detailTop -= 40
-            drawHazardTableHead(canvas, top: detailTop)
+            drawHazardTableHead(canvas, top: detailTop, columns: hazardColumns)
             detailTop -= 20
 
             let rowsOnPage = min(perPage, max(0, stats.hazardRows.count - rowIndex))
             for _ in 0..<rowsOnPage {
                 let row = stats.hazardRows[rowIndex]
-                drawHazardRow(canvas, row: row, top: detailTop, zebra: rowIndex % 2 == 1)
+                drawHazardRow(canvas, row: row, top: detailTop, zebra: rowIndex % 2 == 1, columns: hazardColumns)
                 detailTop -= rowHeight
                 rowIndex += 1
             }
@@ -191,9 +201,9 @@ enum WeeklyReportPDF {
         return max(4, Int(usable / rowHeight))
     }
 
-    private static func drawHazardTableHead(_ canvas: PDFCanvas, top: CGFloat) {
+    private static func drawHazardTableHead(_ canvas: PDFCanvas, top: CGFloat, columns: [(title: String, ratio: CGFloat)]) {
         var x = margin
-        for column in hazardColumns {
+        for column in columns {
             let width = contentWidth * column.ratio
             canvas.drawText(column.title, x: x, top: top - 12, width: width - 8, fontSize: 11, bold: true)
             x += width
@@ -205,7 +215,8 @@ enum WeeklyReportPDF {
         _ canvas: PDFCanvas,
         row: WeeklyReportBuilder.WeeklyStats.HazardRow,
         top: CGFloat,
-        zebra: Bool
+        zebra: Bool,
+        columns: [(title: String, ratio: CGFloat)]
     ) {
         if zebra {
             canvas.fillRect(
@@ -216,12 +227,13 @@ enum WeeklyReportPDF {
         let values: [String] = [
             MSFormat.minute(row.capturedAt),
             row.itemName.isEmpty ? "未填写" : row.itemName,
+            row.subcontractorName ?? "—",
             row.projectName,
             row.siteName,
             row.note?.isEmpty == false ? row.note! : "—",
         ]
         var x = margin
-        for (index, column) in hazardColumns.enumerated() {
+        for (index, column) in columns.enumerated() {
             let width = contentWidth * column.ratio
             canvas.drawText(
                 values[index],
