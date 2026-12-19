@@ -1,0 +1,235 @@
+import Foundation
+import SwiftData
+
+/// 隐患状态机。
+///
+/// 主线：`open`（未整改）→ `pendingReview`（待复查）→ `closed`（已闭环）。
+/// 旁路：超时限判 `overdue`（可补改后重新申请复查）；任一未闭环状态经
+/// 判定可升 `major`（重大隐患，须配套治理方案五要素）。
+/// `closed` 是终态：销号归档后不允许再改——改历史闭环等于改证据。
+public enum HazardStatus: String, CaseIterable, Sendable {
+    /// 未整改（通知单已签发）。
+    case open
+    /// 整改完成，待复查。
+    case pendingReview = "pending_review"
+    /// 复查合格，闭环销号。终态。
+    case closed
+    /// 超过整改时限。可补改后申请复查。
+    case overdue
+    /// 重大隐患（治理方案按五要素建档，见 853 号令 §17）。
+    case major
+}
+
+/// 隐患状态流转的纯函数裁决。不碰库、不碰时钟：调用方传入状态与当下，
+/// 返回值可预测、可穷举测试。
+public enum HazardStateMachine {
+
+    /// 全部合法流转。键=起点，值=允许去的终点集合。
+    public static let transitions: [HazardStatus: Set<HazardStatus>] = [
+        .open: [.pendingReview, .overdue, .major],
+        .pendingReview: [.closed, .open, .overdue, .major],
+        .overdue: [.pendingReview, .major],
+        .major: [.pendingReview],
+        // 终态：闭环后任何再流转都不合法（含 closed → closed 的重复销号）。
+        .closed: [],
+    ]
+
+    /// 给出某状态的全部合法去向。
+    public static func allowedTransitions(from: HazardStatus) -> Set<HazardStatus> {
+        transitions[from] ?? []
+    }
+
+    /// 是否允许从 `from` 流转到 `to`。
+    public static func canTransition(from: HazardStatus, to: HazardStatus) -> Bool {
+        allowedTransitions(from: from).contains(to)
+    }
+
+    /// 当前是否已超整改时限（开窗判断，不改库：提醒/预警用，真正的状态
+    /// 迁移 `open|pendingReview → overdue` 由复查/归档动作显式执行）。
+    /// 无时限（`nil`）不判超期。
+    public static func isOverdue(deadline: Date?, now: Date) -> Bool {
+        guard let deadline else { return false }
+        return now > deadline
+    }
+}
+
+/// 通知单编号生成：`安字第 261219-01 号`（前缀 + 空格 + 六位日序 + 流水 + 「号」）。
+///
+/// 刻意做成纯函数：编号由「当日已有编号集合 + 日期 + 前缀」唯一决定，
+/// 同一天重复调用在集合不变时结果相同——可复现、可离线、可测试。
+/// 流水号当日从 01 起逐日重排，跨日自然换新日期令牌；同日超过 99 单不截位，
+/// 用实际位数保证 100 号与前 99 号不撞。
+public enum HazardNumberGenerator {
+
+    /// 生成下一个编号。
+    ///
+    /// - Parameters:
+    ///   - existing: 库里已有的编号全量（含其他日期、其他工程的），生成器自行按当日过滤。
+    ///   - date: 签发时刻。
+    ///   - prefix: 编号前缀，默认「安字第」。工程可在 Project.noticePrefix 配置。
+    ///   - calendar: 日期换算历法。测试传固定时区保证可复现。
+    public static func next(
+        existing: [String],
+        date: Date,
+        prefix: String = "安字第",
+        calendar: Calendar = .current
+    ) -> String {
+        let token = dateToken(for: date, calendar: calendar)
+        let todaySequences = existing.compactMap { parse($0) }
+            .filter { $0.dateToken == token }
+            .map(\.sequence)
+        let nextSequence = (todaySequences.max() ?? 0) + 1
+        return formatted(prefix: prefix, dateToken: token, sequence: nextSequence)
+    }
+
+    /// 编号串接。公开给测试与将来「通知单号补录」对齐用。
+    public static func formatted(prefix: String, dateToken: String, sequence: Int) -> String {
+        let digits = max(2, String(sequence).count)
+        return "\(prefix) \(dateToken)-\(String(sequence).leftPad(to: digits)) 号"
+    }
+
+    /// 解析编号中的日期令牌与流水号；不合形制返回 `nil`。
+    public static func parse(_ number: String) -> (dateToken: String, sequence: Int)? {
+        // 形制：…<前缀><空格><六位日序>-<流水>…号。前缀可配置，故只认尾部形制。
+        let pattern = try? NSRegularExpression(pattern: "(\\d{6})-(\\d+)")
+        guard let pattern else { return nil }
+        let range = NSRange(number.startIndex..., in: number)
+        guard let match = pattern.firstMatch(in: number, range: range),
+              match.numberOfRanges >= 3,
+              let tokenRange = Range(match.range(at: 1), in: number),
+              let seqRange = Range(match.range(at: 2), in: number)
+        else { return nil }
+        return (String(number[tokenRange]), Int(number[seqRange]) ?? 0)
+    }
+
+    /// 六位日期令牌：YYMMDD（如 261219 = 2026-12-19）。
+    private static func dateToken(for date: Date, calendar: Calendar) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
+        let year = (c.year ?? 0) % 100
+        return String(format: "%02d%02d%02d", year, c.month ?? 0, c.day ?? 0)
+    }
+}
+
+private extension String {
+    func leftPad(to length: Int) -> String {
+        count >= length ? self : String(repeating: "0", count: length - count) + self
+    }
+}
+
+/// 一条安全隐患：通知单签发 → 整改 → 复查闭环的完整业务对象。
+///
+/// 与 `Capture` 的关系是「证据引用」而非归档归属：隐患删除不带走照片，
+/// 照片删除也不动隐患——证据的生命周期独立于业务单据。
+@Model
+public final class Hazard {
+    @Attribute(.unique) public var id: String
+
+    /// 所属工程（索引语义，与 `Capture.projectId` 同款）。
+    public var projectId: String?
+
+    /// 自动编号，如「安字第 261219-01 号」。生成规则见 `HazardNumberGenerator`。
+    public var number: String
+
+    /// 受检单位（责任分包商）。`nil` = 未指派（个体作业、总包自查等）。
+    /// 分包商清退删除后指针自动置空（规则声明在 `Subcontractor.hazards` 侧），
+    /// 隐患单据本身必须存活。
+    public var subcontractor: Subcontractor?
+
+    /// 隐患内容正文。
+    public var content: String
+    /// 部位（分部位记载，如「2#楼东侧 12 层临边」）。
+    public var location: String?
+
+    /// 整改建议。
+    public var rectificationAdvice: String?
+
+    /// 整改时限（「限于 ×年×月×日前」）。`nil` = 未限定。
+    public var deadline: Date?
+
+    /// 签发人（专职安全员/安全总监）。
+    public var issuedBy: String?
+
+    /// 状态落库存 raw。默认未整改。
+    public var statusRaw: String = HazardStatus.open.rawValue
+
+    /// 通知单号。自动编号即通知单编号时与 `number` 同值；补录的历史单据可不同。
+    public var noticeNumber: String?
+
+    public var createdAt: Date = Date.now
+
+    // MARK: 重大隐患治理方案五要素（853 号令 §17：措施/责任/资金/时限/应急预案）
+    // 可选组：判定为重大后才要求补齐；`Hazard.hasMajorFiveElements` 校验齐备性。
+
+    /// 治理措施。
+    public var majorMeasures: String?
+    /// 责任人/责任单位。
+    public var majorResponsibility: String?
+    /// 资金安排。
+    public var majorFunds: String?
+    /// 治理方案时限（与整改时限 `deadline` 分列：前者是方案口径，后者是通知单口径）。
+    public var majorPlanDeadline: Date?
+    /// 应急预案。
+    public var majorEmergencyPlan: String?
+
+    // MARK: 整改前后证据
+    //
+    // 反向关系属性声明在 Capture 侧（`Capture.hazardBefore` / `Capture.hazardAfter`
+    // 各自带 `inverse: \Hazard.beforeCaptures` / `\Hazard.afterCaptures`）。两侧同时
+    // 声明 `inverse:` 会让 SwiftData 宏循环展开（编译期 circular reference），所以
+    // 这里保持普通属性——与 `Photo.capture` ↔ `Capture.photos` 同款。
+    // 删除规则双向都是 .nullify：删隐患不带走证据照片，删照片也不动隐患单据。
+
+    /// 整改前现状照片。
+    public var beforeCaptures: [Capture] = []
+
+    /// 整改后复核照片。
+    public var afterCaptures: [Capture] = []
+
+    /// 状态（经 `statusRaw` 解包）。
+    public var status: HazardStatus {
+        get { HazardStatus(rawValue: statusRaw) ?? .open }
+        set { statusRaw = newValue.rawValue }
+    }
+
+    /// 重大隐患治理方案五要素是否齐备（判定 major 后 853 号令 §17 要求补齐）。
+    /// 空串与纯空白视同没填，不能糊弄过关。
+    public var hasMajorFiveElements: Bool {
+        hasText(majorMeasures)
+            && hasText(majorResponsibility)
+            && hasText(majorFunds)
+            && majorPlanDeadline != nil
+            && hasText(majorEmergencyPlan)
+    }
+
+    private func hasText(_ value: String?) -> Bool {
+        !(value?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
+    }
+
+    public init(
+        id: String = UUID().uuidString,
+        projectId: String? = nil,
+        number: String,
+        subcontractor: Subcontractor? = nil,
+        content: String,
+        location: String? = nil,
+        rectificationAdvice: String? = nil,
+        deadline: Date? = nil,
+        issuedBy: String? = nil,
+        status: HazardStatus = .open,
+        noticeNumber: String? = nil,
+        createdAt: Date = .now
+    ) {
+        self.id = id
+        self.projectId = projectId
+        self.number = number
+        self.subcontractor = subcontractor
+        self.content = content
+        self.location = location
+        self.rectificationAdvice = rectificationAdvice
+        self.deadline = deadline
+        self.issuedBy = issuedBy
+        self.statusRaw = status.rawValue
+        self.noticeNumber = noticeNumber
+        self.createdAt = createdAt
+    }
+}

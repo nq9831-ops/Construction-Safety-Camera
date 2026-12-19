@@ -1,6 +1,17 @@
 import Foundation
 import SwiftData
 
+/// 影像来源。台账的「仅实拍」筛选与受控导入（批次 G 交互）都从这里取值。
+///
+/// - `camera`：相机拍摄（照片与视频走同一条相机链路）。
+/// - `lockscreen`：锁屏快拍扩展拍下、由主 App 收件入库。
+/// - `imported`：受控导入（相册/文件）。导入链路 UI 在批次 G，字段先行落好。
+public enum CaptureProvenance: String, CaseIterable, Sendable {
+    case camera
+    case lockscreen
+    case imported
+}
+
 /// 一次巡检记录：一个检查事件，可包含多张照片（全景/特写/整改前后）。
 ///
 /// 字段分两类，语义不可混用：
@@ -75,6 +86,32 @@ public final class Capture {
     /// 默认 `true`——加这个字段时存量记录必须视为已归档，不能把历史数据变成待归档。
     public var isArchived: Bool = true
 
+    /// 隐患责任单位（分包商）的 id。`nil` = 未指定。
+    ///
+    /// 与 `projectId`/`siteId` 同款「索引语义」：分包商清退/重建后按 id 挂接，
+    /// 不用关系强绑定。隐患闭环（批次 B）从记录的责任单位聚合时以此为准。
+    public var subcontractorID: String?
+
+    /// 影像来源。落库存 raw，读出经 `provenance` 计算属性解包。
+    ///
+    /// 默认 `.camera`：存量记录全是相机拍的，轻量迁移必须把历史数据判为实拍，
+    /// 不能让「仅实拍」筛选把老档案筛没了。
+    public var provenanceRaw: String = CaptureProvenance.camera.rawValue
+
+    /// 影像来源（经 `provenanceRaw` 解包；未知 raw 如实退 `.camera`）。
+    public var provenance: CaptureProvenance {
+        get { CaptureProvenance(rawValue: provenanceRaw) ?? .camera }
+        set { provenanceRaw = newValue.rawValue }
+    }
+
+    /// 整改前现状照片（反向关系，隐患闭环在批次 B 接管）。
+    @Relationship(deleteRule: .nullify, inverse: \Hazard.beforeCaptures)
+    public var hazardBefore: Hazard?
+
+    /// 整改后复核照片（反向关系，隐患闭环在批次 B 接管）。
+    @Relationship(deleteRule: .nullify, inverse: \Hazard.afterCaptures)
+    public var hazardAfter: Hazard?
+
     @Relationship(deleteRule: .cascade, inverse: \Photo.capture)
     public var photos: [Photo] = []
 
@@ -103,7 +140,9 @@ public final class Capture {
         locationAccuracy: Double? = nil,
         mapTileData: Data? = nil,
         deletedAt: Date? = nil,
-        isArchived: Bool = true
+        isArchived: Bool = true,
+        provenance: CaptureProvenance = .camera,
+        subcontractorID: String? = nil
     ) {
         self.id = id
         self.projectId = projectId
@@ -125,5 +164,7 @@ public final class Capture {
         self.mapTileData = mapTileData
         self.deletedAt = deletedAt
         self.isArchived = isArchived
+        self.provenanceRaw = provenance.rawValue
+        self.subcontractorID = subcontractorID
     }
 }

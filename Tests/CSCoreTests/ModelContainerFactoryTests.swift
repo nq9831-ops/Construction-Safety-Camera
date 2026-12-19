@@ -6,14 +6,15 @@ import SwiftData
 final class ModelContainerFactoryTests: XCTestCase {
 
     /// Schema 列表必须覆盖全部实体，不能漏。
-    func testSchemaCoversAllTwelveModels() {
+    func testSchemaCoversAllFifteenModels() {
         let names = Set(ModelContainerFactory.schemaModels.map { String(describing: $0) })
         XCTAssertEqual(names, [
             "Project", "Site", "Category", "Template", "WatermarkRule",
             "Capture", "Photo", "FileAsset", "Tag", "AuditLog", "UserProfile",
             "ChecklistItem",
+            "Subcontractor", "SubcontractorOfficer", "Hazard",
         ])
-        XCTAssertEqual(ModelContainerFactory.schemaModels.count, 12, "实体数与 Schema 列表长度必须一致")
+        XCTAssertEqual(ModelContainerFactory.schemaModels.count, 15, "实体数与 Schema 列表长度必须一致")
     }
 
     /// 容器能构造，且十二个实体都能在其中落库取回——验证 Schema 没有漏项。

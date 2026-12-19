@@ -39,6 +39,10 @@ public struct CaptureInput: Sendable {
     public var watermarkLayout: WatermarkLayout
     /// 是否直接归档进台账。`false` = 先放进「待归档」，回头统一确认。
     public var isArchived: Bool
+    /// 影像来源。相机照片/视频路默认 `.camera`；锁屏快拍、受控导入由调用方显式标。
+    public var provenance: CaptureProvenance
+    /// 隐患责任分包商 id。可空；隐患闭环（批次 B）派单时带上。
+    public var subcontractorID: String?
 
     public init(
         originalData: Data,
@@ -62,7 +66,9 @@ public struct CaptureInput: Sendable {
         photoRole: PhotoRole = .cover,
         watermarkFields: [WatermarkField],
         watermarkLayout: WatermarkLayout = WatermarkLayout(),
-        isArchived: Bool = true
+        isArchived: Bool = true,
+        provenance: CaptureProvenance = .camera,
+        subcontractorID: String? = nil
     ) {
         self.originalData = originalData
         self.categoryId = categoryId
@@ -86,6 +92,8 @@ public struct CaptureInput: Sendable {
         self.watermarkFields = watermarkFields
         self.watermarkLayout = watermarkLayout
         self.isArchived = isArchived
+        self.provenance = provenance
+        self.subcontractorID = subcontractorID
     }
 }
 
@@ -257,7 +265,9 @@ public struct CapturePipeline {
             weatherText: input.weatherText,
             locationAccuracy: input.locationAccuracy,
             mapTileData: input.mapTile,
-            isArchived: input.isArchived
+            isArchived: input.isArchived,
+            provenance: input.provenance,
+            subcontractorID: input.subcontractorID
         )
         let photo = Photo(
             id: prepared.photoId,

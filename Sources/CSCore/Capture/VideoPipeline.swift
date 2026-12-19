@@ -27,6 +27,10 @@ public struct VideoInput: Sendable {
     public var weatherText: String?
     /// 是否直接归档进台账。`false` = 放进「待归档」。
     public var isArchived: Bool
+    /// 影像来源。视频同样出自相机链路，默认 `.camera`。
+    public var provenance: CaptureProvenance
+    /// 隐患责任分包商 id。可空。
+    public var subcontractorID: String?
 
     public init(
         videoData: Data,
@@ -46,7 +50,9 @@ public struct VideoInput: Sendable {
         altitude: Double? = nil,
         heading: Double? = nil,
         weatherText: String? = nil,
-        isArchived: Bool = true
+        isArchived: Bool = true,
+        provenance: CaptureProvenance = .camera,
+        subcontractorID: String? = nil
     ) {
         self.videoData = videoData
         self.thumbnailJPEG = thumbnailJPEG
@@ -66,6 +72,8 @@ public struct VideoInput: Sendable {
         self.heading = heading
         self.weatherText = weatherText
         self.isArchived = isArchived
+        self.provenance = provenance
+        self.subcontractorID = subcontractorID
     }
 }
 
@@ -142,7 +150,9 @@ public struct VideoPipeline {
             altitude: input.altitude,
             heading: input.heading,
             weatherText: input.weatherText,
-            isArchived: input.isArchived
+            isArchived: input.isArchived,
+            provenance: input.provenance,
+            subcontractorID: input.subcontractorID
         )
         let photo = Photo(
             id: photoId,
