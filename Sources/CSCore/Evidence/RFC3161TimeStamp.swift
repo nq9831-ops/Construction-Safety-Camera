@@ -175,7 +175,7 @@ enum DERParser {
     /// 解析 GeneralizedTime（`YYYYMMDDHHMMSS[.fff]Z` 或带 ±hhmm 偏移）。
     static func parseGeneralizedTime(_ raw: String) -> Date? {
         var text = raw
-        var timeZone = TimeZone(secondsFromGMT: 0)!
+        guard var timeZone = TimeZone(secondsFromGMT: 0) else { return nil }
         if text.hasSuffix("Z") {
             text.removeLast()
         } else {
@@ -185,8 +185,14 @@ enum DERParser {
                 let offsetDigits = String(chars[(signIndex + 1)...])
                 guard offsetDigits.count == 4,
                       let hours = Int(offsetDigits.prefix(2)),
-                      let minutes = Int(offsetDigits.suffix(2)) else { return nil }
-                timeZone = TimeZone(secondsFromGMT: sign * (hours * 3600 + minutes * 60))!
+                      let minutes = Int(offsetDigits.suffix(2)),
+                      hours <= 23, minutes <= 59 else { return nil }
+                let offsetSeconds = sign * (hours * 3600 + minutes * 60)
+                // 合法时区偏移范围为 ±18 小时；来自网络 TSA 响应的畸形/恶意偏移一律
+                // 解析失败返回 nil，不走强制解包（此前 `!` 会让异常响应直接崩溃 App）。
+                guard abs(offsetSeconds) <= 18 * 3600,
+                      let parsedZone = TimeZone(secondsFromGMT: offsetSeconds) else { return nil }
+                timeZone = parsedZone
                 text = String(chars[..<signIndex])
             }
         }

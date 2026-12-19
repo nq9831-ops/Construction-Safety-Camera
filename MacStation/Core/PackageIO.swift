@@ -192,30 +192,44 @@ enum PackageIO {
         return try crypto.decrypt(cipher)
     }
 
-    /// 读取密文原样字节（验真站核对「密文哈希 == 清单哈希」用）。
-    static func readMediaCipher(
-        folder: URL,
-        relPath: String
-    ) throws -> Data {
-        guard let fileURL = locateMedia(folder: folder, relPath: relPath) else {
-            throw PackageImportError.ioFailed("备份包内缺少文件：\(relPath)")
-        }
-        return try Data(contentsOf: fileURL)
-    }
-
     /// 媒体密文的定位：优先规范 v1 的 `files/<relPath>`，回退修复前的顶层 `<relPath>`。
+    ///
+    /// 纵深防御：`relPath` 目前只来自已通过 AES-GCM 认证的库快照（`library.enc` 解密后的
+    /// `PhotoDTO.originalPath`），尚不可被外部直接构造利用；但 `manifest.json` 本身是未认证
+    /// 明文，一旦将来任何调用方改为传入未经校验的路径，这里仍需挡住 `../../etc/passwd`
+    /// 之类的逃逸，而不是假定上游永远干净。
     private static func locateMedia(folder: URL, relPath: String) -> URL? {
+        guard isSafeRelativePath(relPath) else { return nil }
         let underFiles = folder
             .appendingPathComponent(filesPrefix)
             .appendingPathComponent(relPath)
-        if FileManager.default.fileExists(atPath: underFiles.path) {
-            return underFiles
+        if let resolved = resolvedURL(underFiles, mustBeWithin: folder) {
+            return resolved
         }
         let topLevel = folder.appendingPathComponent(relPath)
-        if FileManager.default.fileExists(atPath: topLevel.path) {
-            return topLevel
+        if let resolved = resolvedURL(topLevel, mustBeWithin: folder) {
+            return resolved
         }
         return nil
+    }
+
+    /// 拒绝绝对路径与任何 `..` 分段——合法的库内相对路径（如
+    /// `Photos/original/<captureId>.enc`）里不会出现这两种形式。
+    private static func isSafeRelativePath(_ relPath: String) -> Bool {
+        guard !relPath.isEmpty, !relPath.hasPrefix("/") else { return false }
+        return !relPath.split(separator: "/").contains("..")
+    }
+
+    /// 解析后的真实路径必须确实落在 `folder` 内部（标准化路径以吃掉符号链接差异），
+    /// 文件不存在或越界一律当作「找不到」处理，不泄露越界路径是否存在。
+    private static func resolvedURL(_ candidate: URL, mustBeWithin folder: URL) -> URL? {
+        guard FileManager.default.fileExists(atPath: candidate.path) else { return nil }
+        let folderPath = folder.standardizedFileURL.path
+        let candidatePath = candidate.standardizedFileURL.path
+        guard candidatePath == folderPath || candidatePath.hasPrefix(folderPath + "/") else {
+            return nil
+        }
+        return candidate
     }
 
     // MARK: 指纹
