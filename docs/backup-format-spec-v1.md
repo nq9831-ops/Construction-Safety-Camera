@@ -1,4 +1,5 @@
-# 备份与交接包格式规范 v1
+| `majorCriteriaCheckedIds` | Array\<String\> \| null | 判定为重大隐患时勾中的判定表条目 id（`MajorHazardCriterion.id`）；留痕字段，无默认推导；`null` = 旧备份未带该键 |
+
 
 | | |
 |---|---|
@@ -305,8 +306,10 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `subcontractors` | Array\<SubcontractorDTO\> \| 缺省 | 否 | 分包商名录（批次 A 实体）；**可省略 section，见下方「版本策略」** |
 | `subcontractorOfficers` | Array\<SubcontractorOfficerDTO\> \| 缺省 | 否 | 分包商名下专职安全员；**可省略 section** |
 | `hazards` | Array\<HazardDTO\> | 否 | 隐患单据；**可省略 section** |
+| `monthlyInspectionReports` | Array\<MonthlyInspectionReportDTO\> | 否 | 月度检查报告元数据（批次C余项，853号令第19条）；**可省略 section**；PDF 本身走 `FileAsset`/`files/` 老路径备份 |
+| `majorHazardCriteria` | Array\<MajorHazardCriterionDTO\> | 否 | 重大事故隐患判定表条目（批次C余项，853号令第17条）；**可省略 section**；目录默认空，由用户自行维护 |
 
-**版本策略（2026-12-19 追加三个 section 的依据）**：三个新 section 是**追加字段**，属
+**版本策略（2026-12-19 追加 section 的依据）**：新增的 section 均为**追加字段**，属
 向后兼容变更，`schemaVersion` 与 `formatVersion` 均**不 bump**（仍为 1）：
 - 旧实现读新备份：按 §3.6 规则 2 忽略未知键，照常恢复旧字段（新实体的数据被旧版
   App 忽略，属预期）；
@@ -483,6 +486,10 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `isBuiltIn` | Bool | 内置词条随版本分发；两台设备同内容词条 id 不同（恢复按内容键去重，§9.4） |
 | `sortOrder` | Int | |
 | `createdAt` | String(ISO-8601) | |
+| `scope` | String \| null | 排查范围（853号令第15条，批次C余项）；`null` = 未配置 |
+| `content` | String \| null | 排查内容；`null` = 未配置 |
+| `method` | String \| null | 排查方法；`null` = 未配置 |
+| `frequencyRaw` | String \| null | 排查频次枚举 raw（§5.2）；`null` = 未配置，不参与巡查提醒 |
 
 **SubcontractorDTO**（可省略 section；§5「版本策略」）
 
@@ -532,6 +539,7 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `replyItemsRaw` | String(base64) \| null | 逐条整改完成情况：模型 `Data`（JSON `[String]` 字节）原样镜像为 base64（与既有 `Data` 字段编码一致）；旧包缺键 → nil |
 | `reviewResult` | String \| null | 复查结论（复查销号/复查不合格退回时记录）；旧包缺键 → nil |
 | `reviewedAt` | String(ISO-8601) \| null | 复查时间；`null` = 未复查 |
+| `wasEverMajor` | Bool \| null | 曾判定为重大（持久标记，状态流转到待复查/已关闭后仍保留）；`null` = 旧备份未带该键，恢复时按 `statusRaw == "major"` 回落 |
 
 ### 5.2 枚举 raw 值对照表
 
@@ -549,6 +557,7 @@ DTO 存的是**字符串 raw 值**，不是整数索引。读端遇到未知 raw
 | `HazardStatus`（HazardDTO.statusRaw） | `open` `pending_review` `closed` `overdue` `major` | 按 `open` 处理（`closed` 为终态，仅由业务流转产生，恢复端只按 raw 原样落库） |
 | `CaptureProvenance`（CaptureDTO.provenance） | `camera` `lockscreen` `imported` | 按 `camera` 处理 |
 | `ProjectScale`（ProjectDTO.scale） | `small` `medium` `large` `super`（超大型 raw 为 `super`） | 按 `small` 处理 |
+| `InspectionFrequency`（ChecklistItemDTO.frequencyRaw） | `per_shift` `daily` `weekly` `monthly` | 未知值不回落，按「未配置频次」处理（`nil`），不参与巡查提醒 |
 
 内置栏目 id（`BuiltInCategory.rawValue`，`CategoryDTO.id` / `categoryId` 引用它们）：
 
@@ -557,6 +566,33 @@ DTO 存的是**字符串 raw 值**，不是整数索引。读端遇到未知 raw
 `edge_opening`（临边洞口）、`fire_hot_work`（消防动火）、`civilized_construction`（文明施工）。
 
 ---
+
+**MonthlyInspectionReportDTO**（可省略 section；批次C余项，853号令第19条）
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `id` | String | |
+| `projectId` | String \| null | 所属工程（索引语义） |
+| `periodStart` / `periodEnd` | String(ISO-8601) | 报告覆盖的检查月份起止 |
+| `generatedAt` | String(ISO-8601) | 报告生成时刻 |
+| `signerName` | String \| null | 签字人姓名；`null` = 尚未签字 |
+| `signedAt` | String(ISO-8601) \| null | 签字时间戳；`null` = 尚未签字 |
+| `pdfRelPath` | String | PDF 密文的库内相对路径（`Reports/monthly/<id>.enc` 形态），与对应 `FileAsset.relPath` 同值 |
+| `contentHash` | String \| null | 签字后最终版 PDF 明文 SHA-256（小写 hex）；`null` = 尚未签字固化 |
+
+---
+
+**MajorHazardCriterionDTO**（可省略 section；批次C余项，853号令第17条）
+
+目录用户自行维护，见模型文件头注释——不内置任何条目。
+
+| 字段 | 类型 | 语义 |
+|---|---|---|
+| `id` | String | |
+| `text` | String | 条目描述（用户填写的判定依据文字） |
+| `sourceNote` | String | 出处说明；默认「待核对」 |
+| `sortOrder` | Int | 列表展示顺序 |
+| `createdAt` | String(ISO-8601) | |
 
 ## 6. 哈希与完整性
 
