@@ -257,10 +257,12 @@ struct CaptureIngest {
 
 enum CaptureIngestError: Error, LocalizedError {
     case thumbnailFailed
+    case watermarkCanvasFailed
 
     var errorDescription: String? {
         switch self {
         case .thumbnailFailed: "无法生成视频缩略图"
+        case .watermarkCanvasFailed: "无法创建水印画布"
         }
     }
 }
@@ -271,6 +273,11 @@ enum CaptureIngestError: Error, LocalizedError {
 ///
 /// 视图通过 `@EnvironmentObject` 拿到它；所有写操作都从这里过，避免界面层绕过
 /// `AuditLog` 直接改字段（归档、移动、编辑、删除各有其守门人）。
+///
+/// 本类对外的方法签名与调用方式保持不变；真正的业务逻辑收在 `App/Domain/` 下的
+/// 六个独立类型里（`HazardWorkflow`、`ProjectDirectory`、`CaptureLibrary`、
+/// `CaptureEditingFacade`、`VideoWatermarkBurner`、`DemoDataSeeder`），
+/// 本类退化为依赖持有者 + 状态容器 + 转发壳，可以脱离 SwiftUI 环境单独构造测试。
 @MainActor
 final class AppEnvironment: ObservableObject {
     static let shared = AppEnvironment()
@@ -295,6 +302,9 @@ final class AppEnvironment: ObservableObject {
     /// 改动走 `setThemeMode` 落库并立即全 App 生效。
     @Published var themeMode: ThemeMode = .system
 
+    /// 正在烧水印的视频照片 id。详情页与播放器据此显示「烧录中」，完成即移除。
+    @Published var pendingVideoBurnIds: Set<String> = []
+
     let container: ModelContainer
     let store: FileStore
     let crypto: FileCrypto
@@ -304,9 +314,15 @@ final class AppEnvironment: ObservableObject {
     let ingest: CaptureIngest
     let rebaker: WatermarkRebaker
 
+    /// 业务域类型：职责单一、可独立构造测试，本类只负责持有与转发。
+    let hazardWorkflow = HazardWorkflow()
+    let projectDirectory = ProjectDirectory()
+    let captureLibrary: CaptureLibrary
+    let captureEditing = CaptureEditingFacade()
+
     private let deleter: CaptureDeleter
-    private let archiver = CaptureArchiver()
-    private let editor = CaptureEditor()
+    /// 仅供 `deleteProject`/`deleteSite` 内部使用：孤儿记录重新归属与工程/地点
+    /// 删除要落在同一次 `save()` 里，不经过 `move(_:to:site:)` 公开壳（它自己会存一次盘）。
     private let mover = CaptureMover()
 
     private static let currentSiteKey = "cscamera.currentSiteId"
@@ -347,7 +363,15 @@ final class AppEnvironment: ObservableObject {
             container = try ModelContainerFactory.makeContainer()
         } catch {
             // 库打不开（磁盘满、迁移失败）：退到内存库，保证相机仍可拍、仍可导出。
-            container = try! ModelContainerFactory.makeContainer(isStoredInMemoryOnly: true)
+            do {
+                container = try ModelContainerFactory.makeContainer(isStoredInMemoryOnly: true)
+            } catch {
+                // 连内存库都建不出来，说明是 SwiftData schema 本身的问题，而非磁盘/迁移——
+                // 这不是能靠「再退一步」救回来的故障，继续运行只会在后续每次数据操作上
+                // 崩溃在更难定位的位置。给出明确诊断信息后终止，好过把一次性构造失败
+                // 伪装成「不会抛」的 `try!`。
+                fatalError("无法创建 SwiftData 容器（磁盘与内存均失败）：\(error)")
+            }
         }
 
         self.container = container
@@ -364,7 +388,9 @@ final class AppEnvironment: ObservableObject {
             thumbnails: ThumbnailRenderer(),
             thumbRootURL: thumbRoot
         )
-        self.deleter = CaptureDeleter(store: store, thumbRootURL: thumbRoot)
+        let deleter = CaptureDeleter(store: store, thumbRootURL: thumbRoot)
+        self.deleter = deleter
+        self.captureLibrary = CaptureLibrary(deleter: deleter)
         self.currentSiteId = UserDefaults.standard.string(forKey: Self.currentSiteKey)
         // 冷启动恢复上次选定的主题（库打不开退内存库时 profile 也能读到）。
         themeMode = profile().themeMode
@@ -373,7 +399,14 @@ final class AppEnvironment: ObservableObject {
         // 首次引导是否出现，取决于档案里「已看过引导」的标记。
         let arguments = CommandLine.arguments
         if arguments.contains("-uitest-reset") {
-            wipeEverything()
+            DemoDataSeeder.wipeEverything(
+                captureLibrary: captureLibrary,
+                projectDirectory: projectDirectory,
+                profile: profile(),
+                context: context
+            )
+            currentSiteId = nil
+            save()
         }
 
         ensureSeed()
@@ -382,118 +415,20 @@ final class AppEnvironment: ObservableObject {
 
         // UI 测试专用启动参数：真机截图验收时灌一批演示记录，图库/详情才有内容可看。
         if arguments.contains("-uitest-reset") || arguments.contains("-uitest-seed") {
-            seedDemoCaptures()
+            if let siteId = DemoDataSeeder.seedDemoCaptures(
+                profile: profile(),
+                projectDirectory: projectDirectory,
+                ingest: ingest,
+                context: context
+            ) {
+                currentSiteId = siteId
+            }
+            save()
         }
         // 激活云备份总控：它在初始化时注册「新内容入库」的监听、恢复持久化状态。
         // 不在启动时建它，用户第一次进设置页之前自动备份都不会被触发。
         // 放在演示数据灌完之后：演示数据不该被当成新拍摄内容排进备份队列。
         _ = CloudBackupStore.shared
-    }
-
-    // MARK: - UI 测试演示数据
-
-    /// 清空全部业务数据（工程、地点、记录、标签），并把「已看过引导」复位。只在 `-uitest-reset` 下调用。
-    private func wipeEverything() {
-        let everything = captures(includeTrashed: true)
-        deleter.delete(everything, in: context)
-        for project in projects() { context.delete(project) }
-        for tag in (try? context.fetch(FetchDescriptor<Tag>())) ?? [] { context.delete(tag) }
-        profile().defaultProjectId = nil
-        profile().hasSeenOnboarding = false
-        currentSiteId = nil
-        save()
-    }
-
-    /// 灌入一批演示记录：九栏目各有分布、跨今天与昨天、含 3 条待归档与 2 条隐患。
-    /// 图片是程序生成的渐变底，但走的是真实入库管线（哈希、加密、水印、缩略图一样不少）。
-    private func seedDemoCaptures() {
-        // 可重复执行：演示工程已存在就不再灌第二批（真机上反复跑截图用例时数据不会越堆越多）。
-        guard !projects().contains(where: { $0.name == "厦沙高速" }) else { return }
-        let profile = profile()
-        profile.inspectorName = "王工"
-        let project = createProject(name: "厦沙高速")
-        let site = createSite(name: "基坑东侧", lat: 24.792554, lng: 118.081748, in: project)
-        profile.defaultProjectId = project.id
-        currentSiteId = site.id
-
-        let layout = CaptureIngest.layout(for: profile, statusTitle: "施工中")
-        let items: [(BuiltInCategory, String, Bool, Int)] = [
-            (.dailyPatrol, "基坑支护变形观测", true, 0),
-            (.dailyPatrol, "塔吊附着装置检查", true, 0),
-            (.hazard, "临边防护栏杆缺失", true, 0),
-            (.dailyPatrol, "施工用电配电箱巡检", true, 0),
-            (.rectifyAfter, "临边防护栏杆复检", false, 0),
-            (.rectifyBefore, "脚手架连墙件整改前", false, 0),
-            (.preShiftBriefing, "架子工班前安全交底", true, 0),
-            (.specialEquipment, "施工升降机限位器检查", false, 0),
-            (.edgeOpening, "电梯井口防护盖板", true, 1),
-            (.fireHotWork, "动火作业监护记录", true, 1),
-            (.civilizedConstruction, "现场材料堆放与洒水", true, 1),
-            (.dailyPatrol, "临时用电线路巡查", true, 1),
-            (.hazard, "基坑边坡裂缝观测", true, 1),
-            (.rectifyAfter, "配电箱门锁修复复验", true, 1),
-        ]
-        let calendar = Calendar.current
-        for (offset, entry) in items.enumerated() {
-            let (category, item, archived, daysAgo) = entry
-            let base = calendar.date(byAdding: .day, value: -daysAgo, to: Date.now) ?? Date.now
-            let capturedAt = calendar.date(
-                bySettingHour: 10, minute: 43, second: 0, of: base
-            )?.addingTimeInterval(TimeInterval(-offset * 19 * 60)) ?? base
-            var draft = CaptureDraft(
-                categoryId: category.rawValue,
-                itemName: item,
-                projectId: project.id,
-                siteId: site.id,
-                projectName: project.name,
-                siteName: site.name,
-                capturedAt: capturedAt,
-                lat: site.lat,
-                lng: site.lng,
-                address: "厦门市同安区S206(云洋路)",
-                altitude: 32,
-                heading: 137,
-                weatherText: "多云 29度 东北风3级",
-                locationAccuracy: 5,
-                inspectorName: profile.inspectorName,
-                isArchived: archived
-            )
-            draft.mapTile = nil
-            let hue = Double(offset) / Double(items.count)
-            guard let data = Self.demoImage(hue: hue) else { continue }
-            _ = try? ingest.ingestPhoto(data, draft: draft, layout: layout, in: context)
-        }
-        save()
-    }
-
-    /// 程序生成一张 1200×900 的双色渐变底图（JPEG），充当演示照片。
-    private static func demoImage(hue: Double) -> Data? {
-        let width = 1200
-        let height = 900
-        guard let context = CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ), let gradient = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
-            colors: [
-                CGColor(red: 0.35 + hue * 0.3, green: 0.45, blue: 0.30, alpha: 1),
-                CGColor(red: 0.20, green: 0.26 + hue * 0.2, blue: 0.18, alpha: 1),
-            ] as CFArray,
-            locations: [0, 1]
-        ) else { return nil }
-        context.drawLinearGradient(
-            gradient,
-            start: CGPoint(x: 0, y: CGFloat(height)),
-            end: CGPoint(x: CGFloat(width), y: 0),
-            options: []
-        )
-        guard let image = context.makeImage() else { return nil }
-        return try? ThumbnailRenderer().jpegData(from: image, quality: 0.9)
     }
 
     // MARK: - 启动
@@ -515,7 +450,7 @@ final class AppEnvironment: ObservableObject {
         save()
     }
 
-    /// 清掉上次异常退出留下的明文录像 / 播放临时文件。
+    /// 清掉上次异常退出留下的明文录像/播放临时文件。
     private func purgeTemporaryFiles() {
         let temporary = FileManager.default.temporaryDirectory
         _ = TemporaryVideoCleaner.purge(in: temporary)
@@ -560,10 +495,7 @@ final class AppEnvironment: ObservableObject {
         return created
     }
 
-    func projects() -> [Project] {
-        let descriptor = FetchDescriptor<Project>(sortBy: [SortDescriptor(\.createdAt)])
-        return (try? context.fetch(descriptor)) ?? []
-    }
+    func projects() -> [Project] { projectDirectory.projects(in: context) }
 
     // MARK: - 使用引导
 
@@ -621,78 +553,34 @@ final class AppEnvironment: ObservableObject {
         return true
     }
 
-    func sites(of projectId: String) -> [Site] {
-        let descriptor = FetchDescriptor<Site>(
-            predicate: #Predicate { $0.project?.id == projectId },
-            sortBy: [SortDescriptor(\.name)]
-        )
-        return (try? context.fetch(descriptor)) ?? []
-    }
+    func sites(of projectId: String) -> [Site] { projectDirectory.sites(of: projectId, in: context) }
 
-    func project(id: String?) -> Project? {
-        guard let id else { return nil }
-        let descriptor = FetchDescriptor<Project>(predicate: #Predicate { $0.id == id })
-        return (try? context.fetch(descriptor))?.first
-    }
+    func project(id: String?) -> Project? { projectDirectory.project(id: id, in: context) }
 
     // MARK: - 分包商与隐患（批次 B 隐患闭环）
 
-    /// 某工程名下的分包商（在册在前、清退在后，供隐患派单选择）。
     func subcontractors(of projectId: String?) -> [Subcontractor] {
-        guard let projectId else { return [] }
-        let descriptor = FetchDescriptor<Subcontractor>(
-            predicate: #Predicate { $0.project?.id == projectId },
-            sortBy: [SortDescriptor(\.name)]
-        )
-        let all = (try? context.fetch(descriptor)) ?? []
-        return all.sorted { lhs, rhs in
-            if lhs.status != rhs.status { return lhs.status == .onRecord }
-            return lhs.name < rhs.name
-        }
+        projectDirectory.subcontractors(of: projectId, in: context)
     }
 
     func subcontractor(id: String?) -> Subcontractor? {
-        guard let id else { return nil }
-        var descriptor = FetchDescriptor<Subcontractor>(predicate: #Predicate { $0.id == id })
-        descriptor.fetchLimit = 1
-        return (try? context.fetch(descriptor))?.first
+        projectDirectory.subcontractor(id: id, in: context)
     }
 
-    /// 工程的默认责任分包商（界面选择状态，存 UserDefaults 不进库）。
     func defaultSubcontractorId(for projectId: String?) -> String? {
-        guard let projectId else { return nil }
-        return UserDefaults.standard.string(forKey: Self.defaultSubcontractorKey(projectId))
+        projectDirectory.defaultSubcontractorId(for: projectId)
     }
 
-    /// 设默认责任分包商（nil = 清除）。
     func setDefaultSubcontractorId(_ id: String?, for projectId: String?) {
-        guard let projectId else { return }
-        let key = Self.defaultSubcontractorKey(projectId)
-        if let id {
-            UserDefaults.standard.set(id, forKey: key)
-        } else {
-            UserDefaults.standard.removeObject(forKey: key)
-        }
-    }
-
-    private static func defaultSubcontractorKey(_ projectId: String) -> String {
-        "cscamera.defaultSubcontractorId.\(projectId)"
+        projectDirectory.setDefaultSubcontractorId(id, for: projectId)
     }
 
     /// 隐患库（台账用）：未删除归属过滤交给界面，这里按签发时间倒序。
-    func hazards() -> [Hazard] {
-        let descriptor = FetchDescriptor<Hazard>(sortBy: [SortDescriptor(\.createdAt, order: .reverse)])
-        return (try? context.fetch(descriptor)) ?? []
-    }
+    func hazards() -> [Hazard] { hazardWorkflow.hazards(in: context) }
 
-    func hazard(id: String) -> Hazard? {
-        var descriptor = FetchDescriptor<Hazard>(predicate: #Predicate { $0.id == id })
-        descriptor.fetchLimit = 1
-        return (try? context.fetch(descriptor))?.first
-    }
+    func hazard(id: String) -> Hazard? { hazardWorkflow.hazard(id: id, in: context) }
 
-    /// 发起隐患（拍摄确认页保存时调用）：`HazardFlow.issue` 的 App 层壳——
-    /// 签发人取当前拍摄人、签发时刻取校准后的当下，落库即排超期提醒。
+    /// 发起隐患（拍摄确认页保存时调用）。
     @discardableResult
     func issueHazard(
         for capture: Capture,
@@ -700,49 +588,37 @@ final class AppEnvironment: ObservableObject {
         content: String? = nil,
         deadline: Date?
     ) -> Hazard? {
-        let inspector = profile().inspectorName
-            .trimmingCharacters(in: .whitespacesAndNewlines)
         do {
-            let hazard = try HazardFlow.issue(
+            let hazard = try hazardWorkflow.issue(
                 for: capture,
                 subcontractor: subcontractor,
                 content: content,
                 deadline: deadline,
-                issuedBy: inspector.isEmpty ? nil : inspector,
-                now: TimeSync.now(),
+                inspectorName: profile().inspectorName,
                 in: context
             )
             save()
-            HazardReminderScheduler.shared.syncReminder(for: hazard)
             return hazard
         } catch {
-            lastError = "隐患发起失败：\(error.localizedDescription)"
+            lastError = error.localizedDescription
             return nil
         }
     }
 
-    /// 状态流转（确认页/详情页共用守门人）：状态机裁决通过才落库并同步提醒。
+    /// 状态流转（确认页/详情页共用守门人）。
     @discardableResult
     func transitionHazard(_ hazard: Hazard, to status: HazardStatus, reviewResult: String? = nil) -> Bool {
-        guard HazardStateMachine.canTransition(from: hazard.status, to: status) else {
-            lastError = "不允许的状态流转：\(hazard.status.rawValue) → \(status.rawValue)"
+        do {
+            try hazardWorkflow.transition(hazard, to: status, reviewResult: reviewResult)
+            save()
+            return true
+        } catch {
+            lastError = error.localizedDescription
             return false
         }
-        hazard.status = status
-        if status == .closed || status == .open {
-            hazard.reviewedAt = TimeSync.now()
-            hazard.reviewResult = reviewResult
-        }
-        save()
-        HazardReminderScheduler.shared.syncReminder(for: hazard)
-        return true
     }
 
-    func site(id: String?) -> Site? {
-        guard let id else { return nil }
-        let descriptor = FetchDescriptor<Site>(predicate: #Predicate { $0.id == id })
-        return (try? context.fetch(descriptor))?.first
-    }
+    func site(id: String?) -> Site? { projectDirectory.site(id: id, in: context) }
 
     var currentProject: Project? { project(id: profile().defaultProjectId) }
     var currentSite: Site? { site(id: currentSiteId) }
@@ -760,11 +636,7 @@ final class AppEnvironment: ObservableObject {
 
     @discardableResult
     func createProject(name: String) -> Project {
-        let project = Project(name: name.trimmingCharacters(in: .whitespacesAndNewlines))
-        context.insert(project)
-        if profile().defaultProjectId == nil {
-            profile().defaultProjectId = project.id
-        }
+        let project = projectDirectory.createProject(name: name, defaultingFor: profile(), in: context)
         save()
         return project
     }
@@ -774,7 +646,7 @@ final class AppEnvironment: ObservableObject {
         let projectId = project.id
         let orphans = captures().filter { $0.projectId == projectId }
         mover.move(orphans, to: nil, site: nil, in: context)
-        context.delete(project)
+        projectDirectory.delete(project, in: context)
         if profile().defaultProjectId == projectId {
             profile().defaultProjectId = projects().first?.id
             currentSiteId = nil
@@ -784,13 +656,7 @@ final class AppEnvironment: ObservableObject {
 
     @discardableResult
     func createSite(name: String, lat: Double, lng: Double, in project: Project) -> Site {
-        let site = Site(
-            name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-            lat: lat,
-            lng: lng,
-            project: project
-        )
-        context.insert(site)
+        let site = projectDirectory.createSite(name: name, lat: lat, lng: lng, in: project, context: context)
         save()
         return site
     }
@@ -799,7 +665,7 @@ final class AppEnvironment: ObservableObject {
         let siteId = site.id
         let orphans = captures().filter { $0.siteId == siteId }
         mover.move(orphans, to: nil, site: nil, in: context)
-        context.delete(site)
+        projectDirectory.delete(site, in: context)
         if currentSiteId == siteId {
             currentSiteId = nil
         }
@@ -810,33 +676,13 @@ final class AppEnvironment: ObservableObject {
 
     /// 全部可见记录（不含回收站），按拍摄时间倒序。
     func captures(includeTrashed: Bool = false) -> [Capture] {
-        let sort = [SortDescriptor(\Capture.capturedAt, order: .reverse)]
-        let descriptor: FetchDescriptor<Capture>
-        if includeTrashed {
-            descriptor = FetchDescriptor(sortBy: sort)
-        } else {
-            descriptor = FetchDescriptor(
-                predicate: #Predicate<Capture> { $0.deletedAt == nil },
-                sortBy: sort
-            )
-        }
-        return (try? context.fetch(descriptor)) ?? []
+        captureLibrary.captures(includeTrashed: includeTrashed, in: context)
     }
 
-    func capture(id: String) -> Capture? {
-        var descriptor = FetchDescriptor<Capture>(predicate: #Predicate { $0.id == id })
-        descriptor.fetchLimit = 1
-        return (try? context.fetch(descriptor))?.first
-    }
+    func capture(id: String) -> Capture? { captureLibrary.capture(id: id, in: context) }
 
     /// 回收站里的记录，最近删除的在前。
-    func trashedCaptures() -> [Capture] {
-        let descriptor = FetchDescriptor<Capture>(
-            predicate: #Predicate<Capture> { $0.deletedAt != nil },
-            sortBy: [SortDescriptor(\Capture.deletedAt, order: .reverse)]
-        )
-        return (try? context.fetch(descriptor)) ?? []
-    }
+    func trashedCaptures() -> [Capture] { captureLibrary.trashedCaptures(in: context) }
 
     /// 当前归档工程名；记录已失去工程时退回烧录时的快照名。
     func projectName(for capture: Capture) -> String {
@@ -863,73 +709,52 @@ final class AppEnvironment: ObservableObject {
     // MARK: - 归档 / 回收站 / 编辑（全部留审计）
 
     func archive(_ list: [Capture]) {
-        archiver.archive(list, in: context)
+        captureLibrary.archive(list, in: context)
         save()
     }
 
     func unarchive(_ list: [Capture]) {
-        for capture in list {
-            archiver.unarchive(capture, in: context)
-        }
+        captureLibrary.unarchive(list, in: context)
         save()
     }
 
     /// 移入回收站（软删除）。落盘文件一个不动，保留期内可恢复。
     func trash(_ list: [Capture]) {
-        let now = Date.now
-        for capture in list where capture.deletedAt == nil {
-            capture.deletedAt = now
-            let log = AuditLog(action: .delete, field: "deletedAt", fromValue: nil, toValue: "trashed")
-            context.insert(log)
-            log.capture = capture
-        }
+        captureLibrary.trash(list, in: context)
         save()
     }
 
     func restore(_ list: [Capture]) {
-        for capture in list where capture.deletedAt != nil {
-            capture.deletedAt = nil
-            let log = AuditLog(action: .delete, field: "deletedAt", fromValue: "trashed", toValue: nil)
-            context.insert(log)
-            log.capture = capture
-        }
+        captureLibrary.restore(list, in: context)
         save()
     }
 
     /// 彻底删除：先删文件、再删记录（`CaptureDeleter` 的顺序，中途失败不留悬空引用）。
     func deletePermanently(_ list: [Capture]) {
-        deleter.delete(list, in: context)
+        captureLibrary.deletePermanently(list, in: context)
         save()
     }
 
     /// 清掉超过保留期的回收站记录。
     func purgeExpiredTrash() {
-        let expired = trashedCaptures().filter { capture in
-            guard let deletedAt = capture.deletedAt else { return false }
-            return TrashPolicy.isExpired(deletedAt: deletedAt)
-        }
-        guard !expired.isEmpty else { return }
-        deletePermanently(expired)
+        captureLibrary.purgeExpiredTrash(in: context)
     }
 
     func setNote(_ note: String, for capture: Capture) {
-        editor.setNote(note, for: capture, in: context)
+        captureEditing.setNote(note, for: capture, in: context)
         save()
     }
 
     func setTags(_ names: [String], for capture: Capture) {
-        editor.setTags(names, for: capture, in: context)
+        captureEditing.setTags(names, for: capture, in: context)
         save()
     }
 
     /// 当前库里的全部标签名（去重排序）。
-    func allTagNames() -> [String] {
-        let descriptor = FetchDescriptor<Tag>(sortBy: [SortDescriptor(\.name)])
-        return (try? context.fetch(descriptor))?.map(\.name) ?? []
-    }
+    func allTagNames() -> [String] { captureEditing.allTagNames(in: context) }
 
     func move(_ list: [Capture], to project: Project?, site: Site?) {
-        mover.move(list, to: project, site: site, in: context)
+        captureEditing.move(list, to: project, site: site, in: context)
         save()
     }
 
@@ -971,9 +796,6 @@ final class AppEnvironment: ObservableObject {
 
     // MARK: - 视频水印后台烧录
 
-    /// 正在烧水印的视频照片 id。详情页与播放器据此显示「烧录中」，完成即移除。
-    @Published var pendingVideoBurnIds: Set<String> = []
-
     /// 视频入库后开烧（不阻塞确认页关闭）。找不到记录静默返回。
     func startVideoWatermarkBurn(captureId: String) {
         guard let capture = capture(id: captureId) else { return }
@@ -995,122 +817,30 @@ final class AppEnvironment: ObservableObject {
         }
     }
 
-    /// 烧录主体。全链路：解密源片 → 同源水印层 → AVFoundation 合成 → 加密落盘
-    /// → 换带水印封面。失败静默留原片（用户拿到的至少是无水印原始证据），
-    /// 只把错误写进 `lastError` 供调试，不打断拍摄流程。
+    /// 烧录主体：维护「烧录中」标志与失败提示，实际编排交给 `VideoWatermarkBurner`。
     ///
     /// 重烧语义：`watermarkedPath` 已有值时先删旧文件再写新值——幂等。
     func burnVideoWatermark(for capture: Capture) async {
         guard let photo = capture.photos.first, photo.role == .video else { return }
         guard !pendingVideoBurnIds.contains(photo.id) else { return }
         pendingVideoBurnIds.insert(photo.id)
-        // 长任务占住后台执行权：烧不完系统挂起任务也不至于直接杀。
-        let backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "video-watermark-burn")
-        defer {
-            if backgroundTask != .invalid {
-                UIApplication.shared.endBackgroundTask(backgroundTask)
-            }
-        }
-
         do {
-            // 1. 解密源片到临时明文（.mov 后缀——AVFoundation 靠后缀识别格式）。
-            let workDir = FileManager.default.temporaryDirectory
-            let sourceURL = workDir.appendingPathComponent("burn-\(photo.id).mov")
-            let outputURL = workDir.appendingPathComponent("burn-\(photo.id)-wm.mov")
-            defer {
-                try? FileManager.default.removeItem(at: sourceURL)
-                try? FileManager.default.removeItem(at: outputURL)
-            }
-            guard let originalData = await images.videoData(for: photo, watermarked: false) else {
-                throw CaptureIngestError.thumbnailFailed
-            }
-            try await Self.writeData(originalData, to: sourceURL)
-
-            // 2. 水印层：与照片同一条链路——字段、版式、状态大字、防伪码、地图全一致。
-            let display = try await VideoWatermarkComposer.displaySize(of: AVURLAsset(url: sourceURL))
-            let layout = CaptureIngest.layout(
-                for: profile(),
-                statusTitle: capture.projectNameSnapshot.isEmpty ? "未命名工程" : "施工中"
+            try await VideoWatermarkBurner.burn(
+                photo: photo,
+                capture: capture,
+                profile: profile(),
+                store: store,
+                crypto: crypto,
+                images: images,
+                thumbRoot: thumbRoot,
+                context: context
             )
-            .scaledForImageWidth(display.width)
-            let fields = CaptureFieldBuilder.fields(
-                for: capture,
-                inspectorName: profile().inspectorName,
-                fieldOrder: layout.fieldOrder,
-                categoryName: CategoryDisplay.name(for:)
-            )
-            let canvas = Self.transparentCanvas(width: Int(display.width), height: Int(display.height))
-            let mapTile = capture.mapTileData.flatMap { ImageDecoder.decode($0) }
-            let overlay = WatermarkRenderer.render(
-                image: canvas,
-                fields: fields,
-                layout: layout,
-                qrPayload: photo.originalHash,
-                mapTile: mapTile
-            )
-
-            // 3. 合成 + 读回（重活全在并发执行器上，主线程只等结果）。
-            try await VideoWatermarkComposer.compose(
-                sourceURL: sourceURL,
-                overlay: overlay,
-                outputURL: outputURL
-            )
-            let watermarkedData = try await Self.readData(at: outputURL)
-
-            // 4. 加密落盘并替换记录里的水印版路径。
-            let relPath = "Videos/\(capture.id)-wm.enc"
-            try store.write(try crypto.encrypt(watermarkedData), to: relPath)
-            if !photo.watermarkedPath.isEmpty, photo.watermarkedPath != relPath {
-                try? store.delete(relativePath: photo.watermarkedPath)
-            }
-            photo.watermarkedPath = relPath
-            let assetRow = FileAsset(
-                kind: .watermarked,
-                relPath: relPath,
-                isEncrypted: true,
-                byteSize: watermarkedData.count
-            )
-            context.insert(assetRow)
-            assetRow.photo = photo
-
-            // 5. 封面换成带水印版：覆盖同一缩略图文件（路径不变，网格无需换路径）。
-            if let poster = await CaptureIngest.videoThumbnailJPEG(at: outputURL),
-               let thumbRel = photo.thumbPath, !thumbRel.isEmpty {
-                let storageRel = ThumbnailRenderer.storagePath(fromAssetRelPath: thumbRel)
-                let thumbURL = thumbRoot.appendingPathComponent(storageRel)
-                try? poster.write(to: thumbURL, options: .atomic)
-            }
             save()
-            images.clearCache()
         } catch {
             // 烧录失败不打扰现场拍摄：原片完好，重烧/重启补烧都能再来一次。
             lastError = "视频水印烧录失败：\(error.localizedDescription)"
         }
         pendingVideoBurnIds.remove(photo.id)
-    }
-
-    // MARK: - 视频烧录的重活助手（非隔离：大文件 IO 不占主线程）
-
-    private nonisolated static func writeData(_ data: Data, to url: URL) async throws {
-        try data.write(to: url, options: .atomic)
-    }
-
-    private nonisolated static func readData(at url: URL) async throws -> Data {
-        try Data(contentsOf: url)
-    }
-
-    /// 全透明画布：水印渲染器往它上面画，画完就是一张带 alpha 的覆盖层。
-    private static func transparentCanvas(width: Int, height: Int) -> CGImage {
-        let context = CGContext(
-            data: nil,
-            width: max(width, 1),
-            height: max(height, 1),
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        )!
-        return context.makeImage()!
     }
 
     // MARK: - 锁屏快拍扩展的收件上下文

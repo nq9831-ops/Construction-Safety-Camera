@@ -100,7 +100,6 @@ public struct WatermarkRebaker {
                     thumbnailNote = "；缩略图重建失败"
                     return finish(capture: capture, inspectorName: inspectorName, thumbnailNote: thumbnailNote, in: context)
                 }
-                let thumbJPEG = try thumbnails.jpegData(from: thumb)
                 try thumbnails.writeJPEG(thumb, forPhotoId: photo.id, rootURL: thumbRootURL)
             } catch {
                 thumbnailNote = "；缩略图写入失败（图库可能仍显示旧图）"

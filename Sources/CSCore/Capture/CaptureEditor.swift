@@ -33,6 +33,22 @@ public struct CaptureEditor {
         return true
     }
 
+    /// 设置详细地址（`addressCache`，可人工修正的索引类字段，见 `Capture.swift` 注释）。
+    /// 空白视为清空（落库 `nil`，不是空字符串），与 `setNote` 同一套写法。
+    ///
+    /// 这是 `addressCache` 目前唯一的编辑入口：App 层不应绕过本方法直接赋值该字段，
+    /// 否则会违反"元数据字段可修改但变更需写入 AuditLog"的建模原则。
+    @discardableResult
+    public func setAddress(_ address: String, for capture: Capture, in context: ModelContext) -> Bool {
+        let trimmed = address.trimmingCharacters(in: .whitespacesAndNewlines)
+        let target: String? = trimmed.isEmpty ? nil : trimmed
+        guard capture.addressCache != target else { return false }
+
+        insertLog(capture: capture, field: "addressCache", from: capture.addressCache, to: target, in: context)
+        capture.addressCache = target
+        return true
+    }
+
     /// 设置标签（按名称）。已存在的同名标签复用，不新建。
     ///
     /// 复用很重要：标签是独立的 `Tag` 实体，每次保存都新建会让标签库堆满

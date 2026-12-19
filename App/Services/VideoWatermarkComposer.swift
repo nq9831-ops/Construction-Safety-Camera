@@ -231,13 +231,14 @@ enum VideoWatermarkComposer {
         CVPixelBufferLockBaseAddress(source, .readOnly)
         let sourceImage: CGImage? = {
             guard let base = CVPixelBufferGetBaseAddress(source) else { return nil }
+            guard let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
             let context = CGContext(
                 data: base,
                 width: CVPixelBufferGetWidth(source),
                 height: CVPixelBufferGetHeight(source),
                 bitsPerComponent: 8,
                 bytesPerRow: CVPixelBufferGetBytesPerRow(source),
-                space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                space: colorSpace,
                 bitmapInfo: bgraBitmapInfo
             )
             return context?.makeImage()
