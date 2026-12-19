@@ -184,6 +184,10 @@ struct RootView: View {
         // 上面的橙色只给标签栏的选中态；页面内的系统控件统一用 accent 蓝，
         // 所以每个标签页的内容各自显式声明一次 tint。
         // 横竖屏只在相机页放开；其它页面一律竖屏。
+        .onAppear {
+            // 隐患详情「去相机补拍」的深链钩子：切到相机 tab。
+            env.switchToCameraTab = { tab = .camera }
+        }
         .task(id: tab) {
             let orientation = OrientationController.shared
             if tab == .camera {

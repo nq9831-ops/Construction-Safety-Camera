@@ -112,6 +112,10 @@ struct CameraScreen: View {
             ZStack {
                 Color.black
 
+                if let pending = env.pendingHazardShoot {
+                    hazardShootBanner(pending)
+                }
+
                 // 取景器只占「成片画幅」这一块：按成片比例完整显示，控件全部落在它之外的黑边里。
                 CameraPreview(
                     camera: camera,

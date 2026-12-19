@@ -22,6 +22,14 @@ extension Notification.Name {
 /// 现场先拍、回头再补的场景很常见，所以 `itemName` 允许为空（是否强制必填由
 /// `UserProfile.itemNameRequired` 在快门上把关）。坐标拿不到时如实落 `0, 0`，
 /// 水印层会写成「定位不可用」，绝不编造位置。
+/// 从隐患详情发起的「补拍整改后证据」深链上下文。
+struct HazardShootContext: Identifiable, Equatable {
+    let hazardId: String
+    let itemName: String
+    let subcontractorID: String?
+    var id: String { hazardId }
+}
+
 struct CaptureDraft: Equatable {
     var categoryId: String
     var itemName: String
@@ -49,6 +57,8 @@ struct CaptureDraft: Equatable {
     /// 隐患责任分包商 id（批次 B 隐患流转）：确认页选 `hazard`/`rectify_before`
     /// 栏目时带上。nil = 不进隐患流转（快拍/普通栏目）。
     var subcontractorID: String? = nil
+    /// 深链补拍关联的隐患 id（仅本次拍摄的草稿字段，不持久化）。
+    var hazardId: String? = nil
 
     /// 水印首行的状态大字：有工程写「施工中」，没工程如实写「未命名工程」。
     var statusTitle: String {
@@ -161,6 +171,7 @@ struct CaptureIngest {
         }.value
         let result = pipeline.insert(prepared, input: input, in: context)
         notifyCaptureStored()
+        autoAttachHazardIfNeeded(captureId: result.captureId, draft: draft)
         return result
     }
 
@@ -237,6 +248,7 @@ struct CaptureIngest {
         let result = try videoPipeline.persist(input, in: context)
         // 与照片同一通知：自动备份只认「有新内容入库」这一件事。
         notifyCaptureStored()
+        autoAttachHazardIfNeeded(captureId: result.captureId, draft: draft)
         return result
     }
 
@@ -304,6 +316,10 @@ final class AppEnvironment: ObservableObject {
 
     /// 正在烧水印的视频照片 id。详情页与播放器据此显示「烧录中」，完成即移除。
     @Published var pendingVideoBurnIds: Set<String> = []
+    /// 深链补拍上下文：隐患详情「去补拍」写入；拍摄入库后自动消费并清空。
+    @Published var pendingHazardShoot: HazardShootContext?
+    /// 切到相机 tab 的钩子（App 根在 TabView 处注入）。
+    var switchToCameraTab: (() -> Void)?
 
     let container: ModelContainer
     let store: FileStore
@@ -785,6 +801,42 @@ final class AppEnvironment: ObservableObject {
     }
 
     func capture(id: String) -> Capture? { captureLibrary.capture(id: id, in: context) }
+
+    // MARK: - 隐患深链补拍（853号令整改闭环）
+
+    /// 从隐患详情发起补拍：记录上下文并切到相机 tab。
+    func beginHazardShoot(hazardId: String, itemName: String, subcontractorID: String?) {
+        pendingHazardShoot = HazardShootContext(
+            hazardId: hazardId,
+            itemName: itemName,
+            subcontractorID: subcontractorID
+        )
+        switchToCameraTab?()
+    }
+
+    func endHazardShoot() {
+        pendingHazardShoot = nil
+    }
+
+    /// 拍后自动挂接：草稿带隐患 id 且判定通过（整改后栏目/不早于签发/未挂他人）
+    /// → `capture.hazardAfter = hazard`。照片与视频的入库统一路径都调用这里。
+    /// 无论成败都清空深链上下文——一张照片只服务一次补拍意图。
+    func autoAttachHazardIfNeeded(captureId: String, draft: CaptureDraft) {
+        defer {
+            if pendingHazardShoot?.hazardId == draft.hazardId { endHazardShoot() }
+        }
+        guard let hazardId = draft.hazardId,
+              let hazard = hazard(id: hazardId),
+              let capture = capture(id: captureId),
+              HazardPairing.canAutoAttach(capture: capture, to: hazard) else { return }
+        capture.hazardAfter = hazard
+        save()
+    }
+
+    private func hazard(id: String) -> Hazard? {
+        let descriptor = FetchDescriptor<Hazard>(predicate: #Predicate { $0.id == id })
+        return (try? context.fetch(descriptor))?.first
+    }
 
     /// 回收站里的记录，最近删除的在前。
     func trashedCaptures() -> [Capture] { captureLibrary.trashedCaptures(in: context) }

@@ -136,6 +136,18 @@ public enum HazardPairing {
         return suggestions.map(\.capture)
     }
 
+    /// 深链补拍后能否自动挂接（`hazard.afterCaptures`）。
+    ///
+    /// 判定：不在回收站、栏目为「整改后」、拍摄不早于隐患签发、尚未挂到任何隐患。
+    /// 已挂到本单也返回 false——调用方的赋值是幂等的，不需要重复执行。
+    public static func canAutoAttach(capture: Capture, to hazard: Hazard) -> Bool {
+        if capture.deletedAt != nil { return false }
+        guard capture.categoryId == BuiltInCategory.rectifyAfter.rawValue else { return false }
+        if capture.capturedAt < hazard.createdAt { return false }
+        if capture.hazardAfter != nil { return false }
+        return true
+    }
+
     /// 带得分与命中标记的建议（App 层展示「为什么推荐它」用）。
     public static func scoredSuggestions(
         for hazard: Hazard,

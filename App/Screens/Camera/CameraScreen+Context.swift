@@ -65,7 +65,8 @@ extension CameraScreen {
             locationAccuracy: context.accuracy,
             mapTile: context.mapTile,
             inspectorName: profile.inspectorName,
-            isArchived: isArchived
+            isArchived: isArchived,
+            hazardId: env.pendingHazardShoot?.hazardId
         )
     }
 
@@ -131,5 +132,39 @@ extension CameraScreen {
             clockNow = TimeSync.now()
             try? await Task.sleep(for: .seconds(1))
         }
+    }
+}
+
+
+// MARK: - 隐患深链补拍（853号令整改闭环）
+
+extension CameraScreen {
+    /// 顶部黄条：正在为某隐患补拍整改后证据；点取消清空上下文。
+    @ViewBuilder
+    func hazardShootBanner(_ pending: HazardShootContext) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "link")
+            Text("为隐患《\(pending.itemName)》补拍整改后证据 · 拍完自动挂接")
+                .font(.system(size: 11))
+                .lineLimit(1)
+            Spacer()
+            Button("取消") { env.endHazardShoot() }
+                .font(.system(size: 11, weight: .semibold))
+        }
+        .foregroundStyle(.yellow)
+        .padding(.horizontal, 12)
+        .frame(height: 34)
+        .background(.black.opacity(0.6), in: Capsule())
+        .padding(.horizontal, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.top, 4)
+        .onAppear { applyPendingHazardShoot(pending) }
+        .zIndex(20)
+    }
+
+    /// 应用深链上下文：栏目切「整改后」、检查项预填隐患内容。
+    func applyPendingHazardShoot(_ pending: HazardShootContext) {
+        categoryId = BuiltInCategory.rectifyAfter.rawValue
+        itemName = pending.itemName
     }
 }

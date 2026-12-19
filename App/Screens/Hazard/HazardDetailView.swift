@@ -873,10 +873,24 @@ struct AfterPhotoPickerSheet: View {
     }
 
     private var hintRow: some View {
-        Text("没有合适的照片？去相机用「整改后」栏目补拍，再回本页挂接。复查销号建议至少挂一张整改后证据。")
+        VStack(alignment: .leading, spacing: 8) {
+            Text("没有合适的照片？去相机用「整改后」栏目补拍，再回本页挂接。复查销号建议至少挂一张整改后证据。")
+            Button {
+                env.beginHazardShoot(
+                    hazardId: hazard.id,
+                    itemName: hazard.content,
+                    subcontractorID: hazard.subcontractor?.id
+                )
+                dismiss()
+            } label: {
+                Label("去相机补拍（拍完自动挂接本单）", systemImage: "camera")
+            }
             .font(.footnote)
-            .foregroundStyle(CSToken.text2)
-            .listRowBackground(Color.clear)
+            .tint(CSToken.accent)
+        }
+        .font(.footnote)
+        .foregroundStyle(CSToken.text2)
+        .listRowBackground(Color.clear)
     }
 
     private func tagChip(_ text: String, color: Color) -> some View {
