@@ -107,11 +107,11 @@ read_build_number() {
 write_build_number() {
   local next="$1"
   local tmp="$TMP_DIR/project.yml.new"
-  awk -v next="$next" '
+  awk -v newver="$next" '
     BEGIN { done = 0; in_target = 0 }
     /^  ConstructionSafetyCamera:[[:space:]]*$/ { in_target = 1 }
     in_target && !done && /CURRENT_PROJECT_VERSION: "[0-9]+"/ {
-      sub(/CURRENT_PROJECT_VERSION: "[0-9]+"/, "CURRENT_PROJECT_VERSION: \"" next "\"")
+      sub(/CURRENT_PROJECT_VERSION: "[0-9]+"/, "CURRENT_PROJECT_VERSION: \"" newver "\"")
       done = 1
     }
     in_target && /^  [A-Za-z0-9_]+:[[:space:]]*$/ && !/^  ConstructionSafetyCamera:[[:space:]]*$/ {
