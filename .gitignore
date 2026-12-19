@@ -53,3 +53,6 @@ docs/apple/samplecode-index.json
 
 # XcodeGen 生成的控件 Info.plist（配置源在 project.yml）
 ControlWidget/Info.plist
+
+# XcodeGen 生成的主 App Info.plist（配置源在 project.yml 的 info 段）
+App/Info.plist
