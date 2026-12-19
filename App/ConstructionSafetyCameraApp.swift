@@ -7,7 +7,18 @@ import UIKit
 ///
 /// SwiftUI 的 `WindowGroup` 没有 UIAppDelegate 的方向回调入口，而系统方向锁下要强制横屏，
 /// 必须让这里返回的掩码允许横屏——否则 `requestGeometryUpdate` 会被系统拒绝。
+@MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        // 后台自动增量备份（BGProcessingTask）：注册处理器并按当前配置安排首轮。
+        AutoBackupScheduler.shared.register()
+        AutoBackupScheduler.shared.refreshSchedule()
+        return true
+    }
+
     func application(
         _ application: UIApplication,
         supportedInterfaceOrientationsFor window: UIWindow?
@@ -41,8 +52,13 @@ struct ConstructionSafetyCameraApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             // 回到后台时顺手清理：过期的回收站记录、残留的明文临时文件。
-            guard phase == .background else { return }
-            env.purgeExpiredTrash()
+            if phase == .background {
+                env.purgeExpiredTrash()
+            }
+            // 启动 / 前后台切换时刷新后台自动备份调度（充电 + 锁屏时静默增量）。
+            if phase == .active || phase == .background {
+                AutoBackupScheduler.shared.refreshSchedule()
+            }
         }
     }
 }
@@ -127,6 +143,9 @@ struct RootView: View {
             await ExtensionCaptureImporter.shared.start()
             // 上次退出时没烧完的视频水印，启动继续烧（幂等：烧过的不重烧）。
             await env.resumePendingVideoBurns()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .switchToSettingsTab)) { _ in
+            tab = .settings
         }
     }
 

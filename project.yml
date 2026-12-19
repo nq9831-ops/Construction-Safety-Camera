@@ -24,6 +24,15 @@ targets:
       - path: App
       # CaptureIntent 必须同时编进主 App / 拍摄扩展 / 控件三个 target（见 Shared/CaptureIntent.swift）
       - path: Shared
+    # 后台自动增量备份（BGProcessingTask）的数组键：XcodeGen 只能经 info 段写入。
+    # 其余 INFOPLIST_KEY_* 仍由 GENERATE_INFOPLIST_FILE 合并进生成的 Info.plist。
+    info:
+      path: App/Info.plist
+      properties:
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.nq9831.ConstructionSafetyCamera.autobackup
+        UIBackgroundModes:
+          - processing
     dependencies:
       - package: CSCore
         product: CSCore

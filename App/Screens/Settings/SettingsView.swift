@@ -38,7 +38,9 @@ struct SettingsView: View {
                 privacySection
                 // 云备份分组自带「团队协作」预留行及其说明弹层。
                 CloudBackupSectionView()
+                BackupHealthSettingsSection()
                 projectSection
+                StorageAuditSection()
                 aboutSection
             }
             .listStyle(.insetGrouped)

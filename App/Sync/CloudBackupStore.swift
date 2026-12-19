@@ -100,6 +100,9 @@ final class CloudBackupStore: ObservableObject {
     @Published var autoBackupEnabled: Bool {
         didSet {
             UserDefaults.standard.set(autoBackupEnabled, forKey: Self.autoEnabledKey)
+            if oldValue != autoBackupEnabled {
+                AutoBackupScheduler.shared.refreshSchedule()
+            }
         }
     }
 
@@ -116,6 +119,21 @@ final class CloudBackupStore: ObservableObject {
 
     /// 自动备份当前能不能用（开关打开的前置条件）。
     var canAutoBackup: Bool { isConnected && hasBackupPassword }
+
+    /// 当前备份健康度（纯逻辑在 CSCore `BackupHealth`，这里只注入本机状态）。
+    func healthReport(at now: Date = Date(), calendar: Calendar = .current) -> BackupHealthReport {
+        BackupHealth.evaluate(
+            BackupHealthInput(
+                lastSuccessAt: lastBackupAt,
+                lastError: lastError,
+                autoBackupEnabled: autoBackupEnabled,
+                isConnected: isConnected,
+                hasBackupPassword: hasBackupPassword,
+                now: now
+            ),
+            calendar: calendar
+        )
+    }
 
     // MARK: 私有状态
 
@@ -188,6 +206,7 @@ final class CloudBackupStore: ObservableObject {
             isConnected = provider.isConnected
             lastError = nil
             persistStatus()
+            AutoBackupScheduler.shared.refreshSchedule()
         } catch {
             isConnected = provider.isConnected
             lastError = "连接备份文件夹失败：\(error.localizedDescription)"
@@ -202,6 +221,7 @@ final class CloudBackupStore: ObservableObject {
         if autoBackupEnabled {
             autoBackupEnabled = false
         }
+        AutoBackupScheduler.shared.refreshSchedule()
     }
 
     // MARK: - 备份密码
@@ -245,6 +265,7 @@ final class CloudBackupStore: ObservableObject {
             if provider.isConnected {
                 Task { await self.rewriteKeyWrap() }
             }
+            AutoBackupScheduler.shared.refreshSchedule()
             return true
         } catch {
             passwordMessage = "设置失败：\(error.localizedDescription)"
@@ -311,9 +332,21 @@ final class CloudBackupStore: ObservableObject {
         task?.cancel()
     }
 
+    /// 后台任务（BGProcessingTask）触发的自动增量备份：复用同一套备份编排与进度状态。
+    ///
+    /// 与前台自动备份的区别只在入口：不做 3 秒去抖，由系统在充电+锁屏时调度。
+    /// 返回本轮是否成功完成（前置条件不满足 / 被取消 / 失败均返回 false）。
+    func performBackgroundBackup() async -> Bool {
+        guard !isRunning else { return false }
+        guard autoBackupEnabled, canAutoBackup else { return false }
+        await performBackup(isAutomatic: true)
+        return progress.phase == .completed
+    }
+
     // MARK: - 备份编排
 
     private func performBackup(isAutomatic: Bool) async {
+        defer { AutoBackupScheduler.shared.refreshSchedule() }
         guard !isRunning else { pendingAuto = true; return }
         guard provider.isConnected else {
             setPhase(.failed, error: "未连接备份文件夹，本轮\(isAutomatic ? "自动" : "")备份跳过")

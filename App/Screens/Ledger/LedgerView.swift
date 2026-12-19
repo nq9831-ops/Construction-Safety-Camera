@@ -248,6 +248,7 @@ struct LedgerView: View {
                 if isMultiSelect {
                     selectAllRow
                 } else {
+                    LedgerBackupHealthBanner()
                     segmentPicker
                     statCards
                     pendingBar
