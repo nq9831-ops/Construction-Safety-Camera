@@ -196,10 +196,11 @@ echo "==> 二进制时间戳校验通过（构建开始 $BUILD_START < 二进制
 
 has_symbol() {
   local name="$1"
-  if nm -g "$APP_BIN" 2>/dev/null | grep -q "$name"; then
+  # 不用 grep -q：在 pipefail 下它会提前退出导致上游 nm/strings 收到 SIGPIPE
+  if nm -g "$APP_BIN" 2>/dev/null | grep -F "$name" >/dev/null; then
     return 0
   fi
-  if strings -a "$APP_BIN" 2>/dev/null | grep -q "$name"; then
+  if strings -a "$APP_BIN" 2>/dev/null | grep -F "$name" >/dev/null; then
     return 0
   fi
   return 1
@@ -241,7 +242,7 @@ xcrun devicectl device install app --device "$DEVICE" "$APP_PATH"
 # 8. 打印已装版本（devicectl device info apps 过滤本 App）
 echo "==> 已安装版本（$BUNDLE_ID）"
 APPS_INFO="$(xcrun devicectl device info apps --device "$DEVICE" 2>&1 || true)"
-if printf '%s\n' "$APPS_INFO" | grep -q "$BUNDLE_ID"; then
+if printf '%s\n' "$APPS_INFO" | grep -F "$BUNDLE_ID" >/dev/null; then
   printf '%s\n' "$APPS_INFO" | awk -v id="$BUNDLE_ID" 'NR == 1 || index($0, id) > 0'
 else
   printf '%s\n' "$APPS_INFO" | tail -20
