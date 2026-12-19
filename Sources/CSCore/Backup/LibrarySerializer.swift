@@ -403,6 +403,11 @@ public enum LibrarySerializer {
                 model.majorFunds = dto.majorFunds
                 model.majorPlanDeadline = dto.majorPlanDeadline
                 model.majorEmergencyPlan = dto.majorEmergencyPlan
+                // 整改回复与复查结论随快照回来，否则跨设备恢复会丢掉闭环记录。
+                model.rectificationReply = dto.rectificationReply
+                model.replyItemsRaw = dto.replyItemsRaw
+                model.reviewResult = dto.reviewResult
+                model.reviewedAt = dto.reviewedAt
                 // 引用的分包商/记录不在快照里（分包商已清退、证据照片已删等）就跳过，
                 // 不阻断恢复——隐患单据本身必须活着回来。
                 model.subcontractor = dto.subcontractorId.flatMap { subcontractorById[$0] }
@@ -669,7 +674,11 @@ public enum LibrarySerializer {
             majorEmergencyPlan: model.majorEmergencyPlan,
             // 证据引用与标签多对多同款：集合语义与顺序无关，排序输出保证导出可复现。
             beforeCaptureIds: model.beforeCaptures.map(\.id).sorted(),
-            afterCaptureIds: model.afterCaptures.map(\.id).sorted()
+            afterCaptureIds: model.afterCaptures.map(\.id).sorted(),
+            rectificationReply: model.rectificationReply,
+            replyItemsRaw: model.replyItemsRaw,
+            reviewResult: model.reviewResult,
+            reviewedAt: model.reviewedAt
         )
     }
 

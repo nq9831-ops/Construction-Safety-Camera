@@ -640,6 +640,18 @@ public struct HazardDTO: Codable, Equatable, Sendable {
     /// 整改后复核照片的记录 id。同上。
     public var afterCaptureIds: [String]
 
+    // MARK: 整改回复与复查（批次 B 闭环记录；可省略字段：旧包缺键解码为 nil）
+
+    /// 整改回复正文（回复单引用通知单编号 + 逐条完成情况 + 签字，代记口径）。
+    public var rectificationReply: String?
+    /// 逐条整改完成情况：模型落库是 JSON `[String]` 的 `Data`，DTO 原样镜像为
+    /// base64 字符串，保证坏 JSON / 原始字节也能跨设备原样回来。
+    public var replyItemsRaw: Data?
+    /// 复查结论（如「复查合格，销号」/「复查不合格：…，退回整改」）。
+    public var reviewResult: String?
+    /// 复查时间。`nil` = 未复查。
+    public var reviewedAt: Date?
+
     public init(
         id: String,
         projectId: String?,
@@ -659,7 +671,11 @@ public struct HazardDTO: Codable, Equatable, Sendable {
         majorPlanDeadline: Date?,
         majorEmergencyPlan: String?,
         beforeCaptureIds: [String],
-        afterCaptureIds: [String]
+        afterCaptureIds: [String],
+        rectificationReply: String? = nil,
+        replyItemsRaw: Data? = nil,
+        reviewResult: String? = nil,
+        reviewedAt: Date? = nil
     ) {
         self.id = id
         self.projectId = projectId
@@ -680,5 +696,9 @@ public struct HazardDTO: Codable, Equatable, Sendable {
         self.majorEmergencyPlan = majorEmergencyPlan
         self.beforeCaptureIds = beforeCaptureIds
         self.afterCaptureIds = afterCaptureIds
+        self.rectificationReply = rectificationReply
+        self.replyItemsRaw = replyItemsRaw
+        self.reviewResult = reviewResult
+        self.reviewedAt = reviewedAt
     }
 }

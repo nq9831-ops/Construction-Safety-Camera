@@ -165,6 +165,8 @@ final class BackupClosureRoundTripTests: XCTestCase {
         hazard.majorFunds = "安全文明施工费列支 8 万元"
         hazard.majorPlanDeadline = date(2026, 12, 25)
         hazard.majorEmergencyPlan = "按深基坑应急预案 A-3 执行"
+        hazard.rectificationReply = "已按通知单要求补齐定型化防护栏杆并挂设警示牌，申请复查。"
+        hazard.replyItems = ["临边防护栏杆已补齐", "警示牌已挂设"]
         hazard.subcontractor = subcontractor
 
         context.insert(project)
@@ -259,6 +261,9 @@ final class BackupClosureRoundTripTests: XCTestCase {
         XCTAssertEqual(restoredHazard.majorFunds, "安全文明施工费列支 8 万元")
         XCTAssertEqual(restoredHazard.majorPlanDeadline, date(2026, 12, 25))
         XCTAssertEqual(restoredHazard.majorEmergencyPlan, "按深基坑应急预案 A-3 执行")
+        // 整改回复与逐条完成情况随快照回来（旧包缺键时才是 nil / 空）。
+        XCTAssertEqual(restoredHazard.rectificationReply, "已按通知单要求补齐定型化防护栏杆并挂设警示牌，申请复查。")
+        XCTAssertEqual(restoredHazard.replyItems, ["临边防护栏杆已补齐", "警示牌已挂设"])
 
         // 关系核对：受检单位、证据前后、反向指针、分包商→安全员→工程。
         XCTAssertEqual(restoredHazard.subcontractor?.id, ids.subcontractorId)
@@ -270,8 +275,8 @@ final class BackupClosureRoundTripTests: XCTestCase {
         )
         XCTAssertEqual(restoredBefore.hazardBefore?.id, ids.hazardId)
         XCTAssertEqual(restoredBefore.photos.map(\.id), ["photo-closure-before"])
-        // 注：CaptureDTO 目前不含 subcontractorID/provenance（交接文档 §3 列为待补），
-        // 故恢复后不校验这两个字段；证据关系与媒体归属见上。
+        XCTAssertEqual(restoredBefore.subcontractorID, ids.subcontractorId, "CaptureDTO.subcontractorID 随快照恢复")
+        XCTAssertEqual(restoredBefore.provenance, .camera, "CaptureDTO.provenance 随快照恢复")
         let restoredAfter = try XCTUnwrap(
             try contextB.fetch(FetchDescriptor<Capture>()).first { $0.id == ids.afterId }
         )
@@ -417,6 +422,31 @@ final class BackupClosureRoundTripTests: XCTestCase {
         let restoredCipher = try targetStore.read(relPath: relPath)
         XCTAssertEqual(try targetCrypto.decrypt(restoredCipher), plain, "本机密钥必须能解开恢复后的文件")
         XCTAssertThrowsError(try sourceCrypto.decrypt(restoredCipher), "源密钥已解不开（整库只剩本机密钥）")
+    }
+
+    /// 复查结论/复查时间随快照往返：跨设备恢复后闭环记录不能丢。
+    func testHazardReviewFieldsSurviveRoundTrip() throws {
+        let contextA = ModelContext(sourceContainer)
+        let ids = try seedClosureData(in: contextA)
+        var payload = try LibrarySerializer.exportPayload(in: contextA)
+        var hazards = payload.hazards ?? []
+        let index = try XCTUnwrap(hazards.firstIndex { $0.id == ids.hazardId })
+        hazards[index].statusRaw = HazardStatus.closed.rawValue
+        hazards[index].reviewResult = "复查合格，销号"
+        hazards[index].reviewedAt = date(2026, 12, 22, hour: 8)
+        payload.hazards = hazards
+
+        let decoded = try LibraryPayload.decode(from: try payload.encoded())
+        let contextB = ModelContext(targetContainer)
+        _ = try LibrarySerializer.importPayload(decoded, into: contextB)
+        try contextB.save()
+
+        let restored = try XCTUnwrap(
+            try contextB.fetch(FetchDescriptor<Hazard>()).first { $0.id == ids.hazardId }
+        )
+        XCTAssertEqual(restored.status, .closed)
+        XCTAssertEqual(restored.reviewResult, "复查合格，销号")
+        XCTAssertEqual(restored.reviewedAt, date(2026, 12, 22, hour: 8))
     }
 
     /// 非破坏性合并：本机同 id 隐患已流转（closed），备份里是旧状态（pendingReview）→

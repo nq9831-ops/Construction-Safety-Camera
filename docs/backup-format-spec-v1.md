@@ -523,6 +523,10 @@ JSON 编码的两个全局事实（对 manifest.json、key.wrap、library.enc �
 | `majorPlanDeadline` | String(ISO-8601) \| null | 治理方案时限（方案口径，与通知单口径的 `deadline` 分列） |
 | `beforeCaptureIds` | Array\<String\> | 整改前现状照片的记录 id（多对多单侧表达，导出时升序）；引用的记录不在快照里 → 恢复时跳过该引用，不阻断 |
 | `afterCaptureIds` | Array\<String\> | 整改后复核照片的记录 id（同上） |
+| `rectificationReply` | String \| null | 整改回复正文（批次 B 闭环记录；可省略，旧包缺键 → nil） |
+| `replyItemsRaw` | String(base64) \| null | 逐条整改完成情况：模型 `Data`（JSON `[String]` 字节）原样镜像为 base64（与既有 `Data` 字段编码一致）；旧包缺键 → nil |
+| `reviewResult` | String \| null | 复查结论（复查销号/复查不合格退回时记录）；旧包缺键 → nil |
+| `reviewedAt` | String(ISO-8601) \| null | 复查时间；`null` = 未复查 |
 
 ### 5.2 枚举 raw 值对照表
 
