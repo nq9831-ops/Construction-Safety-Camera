@@ -833,10 +833,6 @@ final class AppEnvironment: ObservableObject {
         save()
     }
 
-    private func hazard(id: String) -> Hazard? {
-        let descriptor = FetchDescriptor<Hazard>(predicate: #Predicate { $0.id == id })
-        return (try? context.fetch(descriptor))?.first
-    }
 
     /// 回收站里的记录，最近删除的在前。
     func trashedCaptures() -> [Capture] { captureLibrary.trashedCaptures(in: context) }
