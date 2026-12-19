@@ -702,4 +702,333 @@ final class BackupLibraryTests: XCTestCase {
         XCTAssertEqual(try contextB.fetchCount(FetchDescriptor<SubcontractorOfficer>()), 3)
         XCTAssertEqual(try contextB.fetchCount(FetchDescriptor<Hazard>()), 2, "非破坏性：本机隐患保留")
     }
+
+
+    // MARK: 批次 A 追加的 DTO 字段（provenance / subcontractorID / Project 配置）
+
+    /// 工程配置字段与记录来源/责任单位全字段往返：导出 → 编码 → 解码 → 全新容器导入等价。
+    func testProjectConfigAndCaptureProvenanceRoundTrip() throws {
+        let contextA = ModelContext(containerA)
+        let project = Project(
+            id: "proj-cfg", name: "配置工程", createdAt: Date(timeIntervalSince1970: 1_760_000_000),
+            scale: .large,
+            fullTitle: "中铁十二局集团厦沙高速项目部",
+            noticePrefix: "厦沙安字第",
+            departmentName: "安全质量部",
+            parentCompanyTitle: "中铁十二局集团第一工程有限公司"
+        )
+        let capture = Capture(
+            id: "cap-cfg", projectId: "proj-cfg",
+            categoryId: BuiltInCategory.dailyPatrol.rawValue,
+            itemName: "临边防护检查",
+            projectNameSnapshot: "配置工程", siteNameSnapshot: "基坑东侧",
+            capturedAt: Date(timeIntervalSince1970: 1_760_000_100),
+            lat: 24.79, lng: 118.08,
+            provenance: .lockscreen, subcontractorID: "sub-cfg"
+        )
+        let defaultCapture = Capture(
+            id: "cap-default", projectId: "proj-cfg",
+            categoryId: BuiltInCategory.dailyPatrol.rawValue,
+            itemName: "默认来源记录",
+            projectNameSnapshot: "配置工程", siteNameSnapshot: "基坑东侧",
+            capturedAt: Date(timeIntervalSince1970: 1_760_000_200),
+            lat: 24.79, lng: 118.08
+        )
+        contextA.insert(project)
+        contextA.insert(capture)
+        contextA.insert(defaultCapture)
+        try contextA.save()
+
+        let payload = try LibrarySerializer.exportPayload(in: contextA)
+        let projectDTO = try XCTUnwrap(payload.projects.first { $0.id == "proj-cfg" })
+        XCTAssertEqual(projectDTO.scale, .large)
+        XCTAssertEqual(projectDTO.fullTitle, "中铁十二局集团厦沙高速项目部")
+        XCTAssertEqual(projectDTO.noticePrefix, "厦沙安字第")
+        XCTAssertEqual(projectDTO.departmentName, "安全质量部")
+        XCTAssertEqual(projectDTO.parentCompanyTitle, "中铁十二局集团第一工程有限公司")
+
+        let captureDTO = try XCTUnwrap(payload.captures.first { $0.id == "cap-cfg" })
+        XCTAssertEqual(captureDTO.provenance, .lockscreen)
+        XCTAssertEqual(captureDTO.subcontractorID, "sub-cfg")
+        let defaultDTO = try XCTUnwrap(payload.captures.first { $0.id == "cap-default" })
+        XCTAssertEqual(defaultDTO.provenance, .camera)
+        XCTAssertNil(defaultDTO.subcontractorID)
+
+        // 线格式键名必须与模型实名一致（跨平台契约）。
+        let data = try payload.encoded()
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let projectJSON = try XCTUnwrap(
+            (root["projects"] as? [[String: Any]])?.first { $0["id"] as? String == "proj-cfg" }
+        )
+        XCTAssertEqual(projectJSON["scale"] as? String, "large")
+        XCTAssertEqual(projectJSON["fullTitle"] as? String, "中铁十二局集团厦沙高速项目部")
+        XCTAssertEqual(projectJSON["noticePrefix"] as? String, "厦沙安字第")
+        XCTAssertEqual(projectJSON["departmentName"] as? String, "安全质量部")
+        XCTAssertEqual(projectJSON["parentCompanyTitle"] as? String, "中铁十二局集团第一工程有限公司")
+        let captureJSON = try XCTUnwrap(
+            (root["captures"] as? [[String: Any]])?.first { $0["id"] as? String == "cap-cfg" }
+        )
+        XCTAssertEqual(captureJSON["provenance"] as? String, "lockscreen")
+        XCTAssertEqual(captureJSON["subcontractorID"] as? String, "sub-cfg")
+        let defaultCaptureJSON = try XCTUnwrap(
+            (root["captures"] as? [[String: Any]])?.first { $0["id"] as? String == "cap-default" }
+        )
+        XCTAssertEqual(defaultCaptureJSON["provenance"] as? String, "camera")
+        XCTAssertNil(defaultCaptureJSON["subcontractorID"], "nil 可选字段省略键")
+
+        let decoded = try LibraryPayload.decode(from: data)
+        let contextB = ModelContext(containerB)
+        let report = try LibrarySerializer.importPayload(decoded, into: contextB)
+        try contextB.save()
+        XCTAssertEqual(report.conflictsKeptLocal, [])
+
+        let restoredProject = try XCTUnwrap(
+            try contextB.fetch(FetchDescriptor<Project>()).first { $0.id == "proj-cfg" }
+        )
+        XCTAssertEqual(restoredProject.scale, .large)
+        XCTAssertEqual(restoredProject.fullTitle, "中铁十二局集团厦沙高速项目部")
+        XCTAssertEqual(restoredProject.noticePrefix, "厦沙安字第")
+        XCTAssertEqual(restoredProject.departmentName, "安全质量部")
+        XCTAssertEqual(restoredProject.parentCompanyTitle, "中铁十二局集团第一工程有限公司")
+
+        let restoredCapture = try XCTUnwrap(
+            try contextB.fetch(FetchDescriptor<Capture>()).first { $0.id == "cap-cfg" }
+        )
+        XCTAssertEqual(restoredCapture.provenance, .lockscreen)
+        XCTAssertEqual(restoredCapture.provenanceRaw, "lockscreen")
+        XCTAssertEqual(restoredCapture.subcontractorID, "sub-cfg")
+        let restoredDefault = try XCTUnwrap(
+            try contextB.fetch(FetchDescriptor<Capture>()).first { $0.id == "cap-default" }
+        )
+        XCTAssertEqual(restoredDefault.provenance, .camera)
+        XCTAssertNil(restoredDefault.subcontractorID)
+
+        let reExported = try LibrarySerializer.exportPayload(in: contextB)
+        XCTAssertEqual(reExported.projects, payload.projects)
+        XCTAssertEqual(reExported.captures, payload.captures)
+    }
+
+    /// 旧备份缺新字段键（或显式 null）→ 解码为 nil；恢复按模型默认值补齐，不报错。
+    func testLegacyPayloadWithoutNewDTOFieldsDecodesNilAndUsesDefaults() throws {
+        let contextA = ModelContext(containerA)
+        let project = Project(id: "proj-legacy", name: "旧工程", createdAt: Date(timeIntervalSince1970: 1_760_000_000))
+        let capture = Capture(
+            id: "cap-legacy", projectId: "proj-legacy",
+            categoryId: BuiltInCategory.dailyPatrol.rawValue,
+            itemName: "旧记录",
+            projectNameSnapshot: "旧工程", siteNameSnapshot: "基坑东侧",
+            capturedAt: Date(timeIntervalSince1970: 1_760_000_100),
+            lat: 24.79, lng: 118.08
+        )
+        contextA.insert(project)
+        contextA.insert(capture)
+        try contextA.save()
+
+        let payload = try LibrarySerializer.exportPayload(in: contextA)
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try payload.encoded()) as? [String: Any]
+        )
+        let projectKeys = ["scale", "fullTitle", "noticePrefix", "departmentName", "parentCompanyTitle"]
+        var projects = try XCTUnwrap(object["projects"] as? [[String: Any]])
+        for index in projects.indices {
+            for key in projectKeys { projects[index].removeValue(forKey: key) }
+        }
+        var captures = try XCTUnwrap(object["captures"] as? [[String: Any]])
+        for index in captures.indices {
+            captures[index].removeValue(forKey: "provenance")
+            captures[index].removeValue(forKey: "subcontractorID")
+        }
+        object["projects"] = projects
+        object["captures"] = captures
+
+        let legacy = try LibraryPayload.decode(
+            from: try JSONSerialization.data(withJSONObject: object)
+        )
+        let legacyProject = try XCTUnwrap(legacy.projects.first { $0.id == "proj-legacy" })
+        XCTAssertNil(legacyProject.scale, "旧备份无键 → nil")
+        XCTAssertNil(legacyProject.fullTitle)
+        XCTAssertNil(legacyProject.noticePrefix)
+        XCTAssertNil(legacyProject.departmentName)
+        XCTAssertNil(legacyProject.parentCompanyTitle)
+        let legacyCapture = try XCTUnwrap(legacy.captures.first { $0.id == "cap-legacy" })
+        XCTAssertNil(legacyCapture.provenance, "旧备份无 provenance 键 → nil")
+        XCTAssertNil(legacyCapture.subcontractorID)
+
+        // 「键缺失 = 显式 null」同义（规范 §3.3 全局约定 2）：显式 null 解码结果一致。
+        var nullObject = object
+        var nullProjects = projects
+        for index in nullProjects.indices {
+            for key in projectKeys { nullProjects[index][key] = NSNull() }
+        }
+        var nullCaptures = captures
+        for index in nullCaptures.indices {
+            nullCaptures[index]["provenance"] = NSNull()
+            nullCaptures[index]["subcontractorID"] = NSNull()
+        }
+        nullObject["projects"] = nullProjects
+        nullObject["captures"] = nullCaptures
+        let nullPayload = try LibraryPayload.decode(
+            from: try JSONSerialization.data(withJSONObject: nullObject)
+        )
+        XCTAssertEqual(nullPayload.projects, legacy.projects)
+        XCTAssertEqual(nullPayload.captures, legacy.captures)
+
+        // 恢复旧备份：按模型默认值补齐。
+        let contextB = ModelContext(containerB)
+        let report = try LibrarySerializer.importPayload(legacy, into: contextB)
+        try contextB.save()
+        XCTAssertEqual(report.conflictsKeptLocal, [])
+
+        let restoredProject = try XCTUnwrap(
+            try contextB.fetch(FetchDescriptor<Project>()).first { $0.id == "proj-legacy" }
+        )
+        XCTAssertEqual(restoredProject.scale, .small)
+        XCTAssertEqual(restoredProject.noticePrefix, "安字第")
+        XCTAssertEqual(restoredProject.departmentName, "安质部")
+        XCTAssertNil(restoredProject.fullTitle)
+        XCTAssertNil(restoredProject.parentCompanyTitle)
+        let restoredCapture = try XCTUnwrap(
+            try contextB.fetch(FetchDescriptor<Capture>()).first { $0.id == "cap-legacy" }
+        )
+        XCTAssertEqual(restoredCapture.provenance, .camera)
+        XCTAssertNil(restoredCapture.subcontractorID)
+
+        // 再次导出时新字段带上补齐后的默认值。
+        let reExported = try LibrarySerializer.exportPayload(in: contextB)
+        let exportedProject = try XCTUnwrap(reExported.projects.first { $0.id == "proj-legacy" })
+        XCTAssertEqual(exportedProject.scale, .small)
+        XCTAssertEqual(exportedProject.noticePrefix, "安字第")
+        XCTAssertEqual(exportedProject.departmentName, "安质部")
+        let exportedCapture = try XCTUnwrap(reExported.captures.first { $0.id == "cap-legacy" })
+        XCTAssertEqual(exportedCapture.provenance, .camera)
+        XCTAssertNil(exportedCapture.subcontractorID)
+    }
+
+    /// 旧备份缺新字段 + 本机已有默认值记录：按「缺键 = 默认值」归一化比对，不误报冲突。
+    func testLegacyPayloadWithoutNewDTOFieldsSkipsIdenticalLocalDefaults() throws {
+        let contextA = ModelContext(containerA)
+        try seedRichData(in: contextA)
+        let payload = try LibrarySerializer.exportPayload(in: contextA)
+
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try payload.encoded()) as? [String: Any]
+        )
+        var projects = try XCTUnwrap(object["projects"] as? [[String: Any]])
+        for index in projects.indices {
+            for key in ["scale", "fullTitle", "noticePrefix", "departmentName", "parentCompanyTitle"] {
+                projects[index].removeValue(forKey: key)
+            }
+        }
+        var captures = try XCTUnwrap(object["captures"] as? [[String: Any]])
+        for index in captures.indices {
+            captures[index].removeValue(forKey: "provenance")
+            captures[index].removeValue(forKey: "subcontractorID")
+        }
+        object["projects"] = projects
+        object["captures"] = captures
+        let legacy = try LibraryPayload.decode(
+            from: try JSONSerialization.data(withJSONObject: object)
+        )
+
+        let contextB = ModelContext(containerB)
+        try seedRichData(in: contextB)
+        let report = try LibrarySerializer.importPayload(legacy, into: contextB)
+        try contextB.save()
+        XCTAssertEqual(report.conflictsKeptLocal, [], "旧备份缺新字段不应把本机默认值误报成冲突")
+        XCTAssertEqual(report.totalInserted, 0)
+        XCTAssertGreaterThan(report.skippedIdentical, 0)
+    }
+
+    /// 新字段内容不一致 → 保留本机并如实报告冲突（工程与记录各一条）。
+    func testNewFieldConflictsKeepLocal() throws {
+        let contextA = ModelContext(containerA)
+        let project = Project(id: "proj-1", name: "厦沙高速", createdAt: Date(timeIntervalSince1970: 1_760_000_000))
+        let capture = Capture(
+            id: "cap-1", projectId: "proj-1",
+            categoryId: BuiltInCategory.dailyPatrol.rawValue,
+            itemName: "巡检",
+            projectNameSnapshot: "厦沙高速", siteNameSnapshot: "基坑东侧",
+            capturedAt: Date(timeIntervalSince1970: 1_760_000_100),
+            lat: 24.79, lng: 118.08
+        )
+        contextA.insert(project)
+        contextA.insert(capture)
+        try contextA.save()
+
+        var payload = try LibrarySerializer.exportPayload(in: contextA)
+        let contextB = ModelContext(containerB)
+        _ = try LibrarySerializer.importPayload(payload, into: contextB)
+        try contextB.save()
+
+        let localProject = try XCTUnwrap(
+            try contextB.fetch(FetchDescriptor<Project>()).first { $0.id == "proj-1" }
+        )
+        localProject.scale = .large
+        localProject.departmentName = "本机部门"
+        let localCapture = try XCTUnwrap(
+            try contextB.fetch(FetchDescriptor<Capture>()).first { $0.id == "cap-1" }
+        )
+        localCapture.provenance = .imported
+        localCapture.subcontractorID = "sub-local"
+        try contextB.save()
+
+        payload.projects[0].scale = .medium
+        payload.projects[0].departmentName = "备份部门"
+        payload.captures[0].provenance = .lockscreen
+        payload.captures[0].subcontractorID = "sub-backup"
+        let report = try LibrarySerializer.importPayload(payload, into: contextB)
+        try contextB.save()
+
+        XCTAssertEqual(
+            report.conflictsKeptLocal,
+            ["Project:proj-1", "Capture:cap-1"],
+            "新字段冲突必须如实报告"
+        )
+        XCTAssertEqual(localProject.scale, .large, "非破坏性：保留本机规模档位")
+        XCTAssertEqual(localProject.departmentName, "本机部门", "非破坏性：保留本机部门名")
+        XCTAssertEqual(localCapture.provenance, .imported, "非破坏性：保留本机来源")
+        XCTAssertEqual(localCapture.subcontractorID, "sub-local", "非破坏性：保留本机责任单位")
+    }
+
+    /// 未知枚举 raw 值按规范 §5.2 回落（provenance → camera，scale → small），不让快照解码失败。
+    func testUnknownProvenanceAndScaleRawFallBackToDefaults() throws {
+        let contextA = ModelContext(containerA)
+        let project = Project(id: "proj-1", name: "厦沙高速", createdAt: Date(timeIntervalSince1970: 1_760_000_000))
+        let capture = Capture(
+            id: "cap-1", projectId: "proj-1",
+            categoryId: BuiltInCategory.dailyPatrol.rawValue,
+            itemName: "巡检",
+            projectNameSnapshot: "厦沙高速", siteNameSnapshot: "基坑东侧",
+            capturedAt: Date(timeIntervalSince1970: 1_760_000_100),
+            lat: 24.79, lng: 118.08
+        )
+        contextA.insert(project)
+        contextA.insert(capture)
+        try contextA.save()
+
+        let payload = try LibrarySerializer.exportPayload(in: contextA)
+        var object = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: try payload.encoded()) as? [String: Any]
+        )
+        var projects = try XCTUnwrap(object["projects"] as? [[String: Any]])
+        projects[0]["scale"] = "future_scale"
+        var captures = try XCTUnwrap(object["captures"] as? [[String: Any]])
+        captures[0]["provenance"] = "future_source"
+        object["projects"] = projects
+        object["captures"] = captures
+
+        let decoded = try LibraryPayload.decode(
+            from: try JSONSerialization.data(withJSONObject: object)
+        )
+        XCTAssertEqual(decoded.projects.first?.scale, .small)
+        XCTAssertEqual(decoded.captures.first?.provenance, .camera)
+
+        let contextB = ModelContext(containerB)
+        _ = try LibrarySerializer.importPayload(decoded, into: contextB)
+        try contextB.save()
+        let restoredProject = try XCTUnwrap(try contextB.fetch(FetchDescriptor<Project>()).first)
+        XCTAssertEqual(restoredProject.scale, .small)
+        let restoredCapture = try XCTUnwrap(try contextB.fetch(FetchDescriptor<Capture>()).first)
+        XCTAssertEqual(restoredCapture.provenance, .camera)
+    }
 }
