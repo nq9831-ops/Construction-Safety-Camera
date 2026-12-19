@@ -25,6 +25,7 @@ struct LedgerView: View {
     private enum LedgerSheet: Int, Identifiable {
         case trash, verify, pdf, rebake
         case share, save, zip, move
+        case hazardLedger
 
         var id: Int { rawValue }
 
@@ -32,7 +33,7 @@ struct LedgerView: View {
         static func exitsSelection(_ sheet: Self) -> Bool {
             switch sheet {
             case .share, .save, .zip, .move: true
-            case .trash, .verify, .pdf, .rebake: false
+            case .trash, .verify, .pdf, .rebake, .hazardLedger: false
             }
         }
     }
@@ -313,6 +314,8 @@ struct LedgerView: View {
 
     private var overflowMenu: some View {
         Menu {
+            Button { sheet = .hazardLedger } label: { Label("隐患台账", systemImage: "exclamationmark.triangle") }
+            Divider()
             Button { sheet = .trash } label: { Label("最近删除", systemImage: "trash") }
             Button { sheet = .verify } label: { Label("扫码校验", systemImage: "qrcode.viewfinder") }
             Button { sheet = .pdf } label: { Label("导出 PDF 项目包", systemImage: "doc.richtext") }
@@ -641,6 +644,7 @@ struct LedgerView: View {
         case .save: ExportSheet(captures: selectedCaptures, initialMode: .saveToPhotos)
         case .zip: ExportSheet(captures: selectedCaptures, initialMode: .zip)
         case .move: MoveSheet(captures: selectedCaptures)
+        case .hazardLedger: HazardListView()
         }
     }
 
