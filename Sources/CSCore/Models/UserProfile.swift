@@ -102,6 +102,12 @@ public final class UserProfile {
     /// 看完或跳过后置 `true`，之后只有设置页「使用引导」能再唤起（只置运行时标志，不回写此列）。
     public var hasSeenOnboarding: Bool = false
 
+    /// 巡查提醒：检查项词条配置了排查频次时，是否按到期本地提醒（见 `InspectionReminderCalculator`）。
+    ///
+    /// 默认 `false`：和天气/小地图/4K 一样，新能力默认关、用户自己决定要不要。
+    /// 打开后由 App 层在冷启动/台账变化时调用调度器扫一遍逾期检查项。
+    public var checklistReminderEnabled: Bool = false
+
     /// 界面主题的便捷读写入口；非法存量值一律按「跟随系统」兜底。
     public var themeMode: ThemeMode {
         get { ThemeMode(rawValue: themeModeRaw) ?? .system }
@@ -121,7 +127,8 @@ public final class UserProfile {
         mapTileEnabled: Bool = false,
         quickCaptureEnabled: Bool = false,
         video4KEnabled: Bool = false,
-        micMuted: Bool = false
+        micMuted: Bool = false,
+        checklistReminderEnabled: Bool = false
     ) {
         self.id = id
         self.inspectorName = inspectorName
@@ -136,5 +143,6 @@ public final class UserProfile {
         self.quickCaptureEnabled = quickCaptureEnabled
         self.video4KEnabled = video4KEnabled
         self.micMuted = micMuted
+        self.checklistReminderEnabled = checklistReminderEnabled
     }
 }

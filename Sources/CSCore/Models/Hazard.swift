@@ -201,10 +201,55 @@ public final class Hazard {
     /// 整改后复核照片。
     public var afterCaptures: [Capture] = []
 
+    /// 曾判定为重大。一旦置为 true 永不回退——即使隐患单后续流转到「待复查」「已关闭」，
+    /// 倒查统计（180日内3次同类重大隐患）与「验收后3日内报告」都需要在关闭后仍能识别
+    /// 它曾是重大隐患。由 `status` 的 setter 在置为 `.major` 时自动置位，调用方不需要
+    /// 单独维护——这样无论哪条代码路径把状态改成 `.major`，这个标记都不会被漏掉。
+    public var wasEverMajor: Bool = false
+
+    /// 判定为重大隐患时，勾中的判定表条目 id 集合（`MajorHazardCriterion.id`）——留痕用，
+    /// 不是定性依据的强绑定：判定表条目本身可能事后被编辑或删除，这里只记录「当时勾了哪些」。
+    public var majorCriteriaCheckedRaw: Data?
+
+    /// 经 `majorCriteriaCheckedRaw` 解包的勾选条目 id 列表；坏 JSON 如实当没有。
+    public var majorCriteriaChecked: [String] {
+        get {
+            guard let raw = majorCriteriaCheckedRaw else { return [] }
+            return (try? JSONDecoder().decode([String].self, from: raw)) ?? []
+        }
+        set { majorCriteriaCheckedRaw = (try? JSONEncoder().encode(newValue)) ?? nil }
+    }
+
+    /// 挂牌督办标记（853号令 §17，批次C余项）。纯人工标记，不挂任何自动化约束——
+    /// 打不打、什么时候摘，完全由人决定；程序不因为这个字段限制任何其他操作。
+    public var isPlacardSupervised: Bool = false
+
+    /// 验收后向监管部门报告的留痕时间。`nil` = 尚未报告；点击标记后写入，不自动判定。
+    public var majorReportedAt: Date?
+
+    /// 验收后3日内报告监管部门的截止时间（853号令 §17/18，批次C余项）。
+    ///
+    /// 只在「曾判定为重大」且已验收销号（`.closed`）时才有意义——复查不合格退回整改
+    /// 的情形不算「验收通过」，不计入这个时限。截止时间从 `reviewedAt`（销号那一刻）
+    /// 起算，和用户确认的口径一致。
+    public var majorReportDeadline: Date? {
+        guard wasEverMajor, status == .closed, let reviewedAt else { return nil }
+        return reviewedAt.addingTimeInterval(3 * 24 * 60 * 60)
+    }
+
+    /// 是否已超过报告时限且仍未标记已报告（开窗判断，不改库，调用方按需展示提醒）。
+    public func isMajorReportOverdue(now: Date) -> Bool {
+        guard majorReportedAt == nil, let deadline = majorReportDeadline else { return false }
+        return now > deadline
+    }
+
     /// 状态（经 `statusRaw` 解包）。
     public var status: HazardStatus {
         get { HazardStatus(rawValue: statusRaw) ?? .open }
-        set { statusRaw = newValue.rawValue }
+        set {
+            statusRaw = newValue.rawValue
+            if newValue == .major { wasEverMajor = true }
+        }
     }
 
     /// 重大隐患治理方案五要素是否齐备（判定 major 后 853 号令 §17 要求补齐）。
@@ -261,6 +306,7 @@ public final class Hazard {
         self.deadline = deadline
         self.issuedBy = issuedBy
         self.statusRaw = status.rawValue
+        if status == .major { self.wasEverMajor = true }
         self.noticeNumber = noticeNumber
         self.createdAt = createdAt
     }

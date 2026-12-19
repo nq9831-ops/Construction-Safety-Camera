@@ -75,6 +75,12 @@ public enum LibrarySerializer {
         let subcontractors = sortedById(try context.fetch(FetchDescriptor<Subcontractor>()), \.id).map(snapshot(of:))
         let officers = sortedById(try context.fetch(FetchDescriptor<SubcontractorOfficer>()), \.id).map(snapshot(of:))
         let hazards = sortedById(try context.fetch(FetchDescriptor<Hazard>()), \.id).map(snapshot(of:))
+        let monthlyReports = sortedById(
+            try context.fetch(FetchDescriptor<MonthlyInspectionReport>()), \.id
+        ).map(snapshot(of:))
+        let majorHazardCriteria = sortedById(
+            try context.fetch(FetchDescriptor<MajorHazardCriterion>()), \.id
+        ).map(snapshot(of:))
 
         return LibraryPayload(
             exportedAt: Date.now,
@@ -92,7 +98,9 @@ public enum LibrarySerializer {
             checklistItems: checklist,
             subcontractors: subcontractors,
             subcontractorOfficers: officers,
-            hazards: hazards
+            hazards: hazards,
+            monthlyInspectionReports: monthlyReports,
+            majorHazardCriteria: majorHazardCriteria
         )
     }
 
@@ -165,6 +173,12 @@ public enum LibrarySerializer {
         var subcontractorById = indexById(try context.fetch(FetchDescriptor<Subcontractor>()), \.id)
         var officerById = indexById(try context.fetch(FetchDescriptor<SubcontractorOfficer>()), \.id)
         var hazardById = indexById(try context.fetch(FetchDescriptor<Hazard>()), \.id)
+        var monthlyReportById = indexById(
+            try context.fetch(FetchDescriptor<MonthlyInspectionReport>()), \.id
+        )
+        var majorHazardCriterionById = indexById(
+            try context.fetch(FetchDescriptor<MajorHazardCriterion>()), \.id
+        )
 
         // 工程与地点：父实体先落，子实体插入时就能接上引用。
         for dto in payload.projects {
@@ -381,7 +395,7 @@ public enum LibrarySerializer {
         }
         for dto in payload.hazards ?? [] {
             if let local = hazardById[dto.id] {
-                merge(existing: snapshot(of: local), incoming: dto, label: "Hazard:\(dto.id)", into: &report)
+                merge(existing: snapshot(of: local), incoming: normalized(dto), label: "Hazard:\(dto.id)", into: &report)
             } else {
                 let model = Hazard(
                     id: dto.id,
@@ -413,8 +427,55 @@ public enum LibrarySerializer {
                 model.subcontractor = dto.subcontractorId.flatMap { subcontractorById[$0] }
                 model.beforeCaptures = dto.beforeCaptureIds.compactMap { captureById[$0] }
                 model.afterCaptures = dto.afterCaptureIds.compactMap { captureById[$0] }
+                // init 已按 statusRaw=="major" 自动置过一次；这里再按备份里的显式值兜底——
+                // 覆盖「曾是重大、现已流转到待复查/已关闭」的历史记录（init 那一刻 status 不是
+                // major，不会自动置位）。旧备份缺键时保留 init 已经推导出的值，不回退成 false。
+                model.wasEverMajor = dto.wasEverMajor ?? model.wasEverMajor
+                // 留痕字段，没有默认推导可言——旧备份缺键就保持 init 的空列表，不编造。
+                model.majorCriteriaChecked = dto.majorCriteriaCheckedIds ?? model.majorCriteriaChecked
+                model.isPlacardSupervised = dto.isPlacardSupervised ?? model.isPlacardSupervised
+                model.majorReportedAt = dto.majorReportedAt
                 hazardById[dto.id] = model
                 report.recordInsert(entity: "Hazard")
+            }
+        }
+        for dto in payload.monthlyInspectionReports ?? [] {
+            if let local = monthlyReportById[dto.id] {
+                merge(
+                    existing: snapshot(of: local), incoming: dto,
+                    label: "MonthlyInspectionReport:\(dto.id)", into: &report
+                )
+            } else {
+                let model = MonthlyInspectionReport(
+                    id: dto.id,
+                    projectId: dto.projectId,
+                    periodStart: dto.periodStart,
+                    periodEnd: dto.periodEnd,
+                    generatedAt: dto.generatedAt,
+                    signerName: dto.signerName,
+                    signedAt: dto.signedAt,
+                    pdfRelPath: dto.pdfRelPath,
+                    contentHash: dto.contentHash
+                )
+                context.insert(model)
+                monthlyReportById[dto.id] = model
+                report.recordInsert(entity: "MonthlyInspectionReport")
+            }
+        }
+        for dto in payload.majorHazardCriteria ?? [] {
+            if let local = majorHazardCriterionById[dto.id] {
+                merge(
+                    existing: snapshot(of: local), incoming: dto,
+                    label: "MajorHazardCriterion:\(dto.id)", into: &report
+                )
+            } else {
+                let model = MajorHazardCriterion(
+                    id: dto.id, text: dto.text, sourceNote: dto.sourceNote,
+                    sortOrder: dto.sortOrder, createdAt: dto.createdAt
+                )
+                context.insert(model)
+                majorHazardCriterionById[dto.id] = model
+                report.recordInsert(entity: "MajorHazardCriterion")
             }
         }
         // 用户配置单例：本机已有就保留本机（新手机上恢复后仍以本机当前设置为准），
@@ -459,7 +520,11 @@ public enum LibrarySerializer {
                     categoryId: dto.categoryId,
                     isBuiltIn: dto.isBuiltIn,
                     sortOrder: dto.sortOrder,
-                    createdAt: dto.createdAt
+                    createdAt: dto.createdAt,
+                    scope: dto.scope,
+                    content: dto.content,
+                    method: dto.method,
+                    frequency: dto.frequencyRaw.flatMap(InspectionFrequency.init(rawValue:))
                 )
                 context.insert(model)
                 checklistByKey[key] = model
@@ -505,6 +570,17 @@ public enum LibrarySerializer {
     private static func normalized(_ dto: CaptureDTO) -> CaptureDTO {
         var dto = dto
         if dto.provenance == nil { dto.provenance = .camera }
+        return dto
+    }
+
+    /// 同上：旧备份缺 `wasEverMajor` 键时，按 `statusRaw == "major"` 回落——
+    /// 与 `Hazard` 侧 init/setter 的自动推导逻辑保持一致，避免「本机已按同一推导补齐
+    /// 该值、备份只是没带键」被误报成冲突。
+    private static func normalized(_ dto: HazardDTO) -> HazardDTO {
+        var dto = dto
+        if dto.wasEverMajor == nil { dto.wasEverMajor = (dto.statusRaw == HazardStatus.major.rawValue) }
+        if dto.majorCriteriaCheckedIds == nil { dto.majorCriteriaCheckedIds = [] }
+        if dto.isPlacardSupervised == nil { dto.isPlacardSupervised = false }
         return dto
     }
 
@@ -678,7 +754,25 @@ public enum LibrarySerializer {
             rectificationReply: model.rectificationReply,
             replyItemsRaw: model.replyItemsRaw,
             reviewResult: model.reviewResult,
-            reviewedAt: model.reviewedAt
+            reviewedAt: model.reviewedAt,
+            wasEverMajor: model.wasEverMajor,
+            majorCriteriaCheckedIds: model.majorCriteriaChecked,
+            isPlacardSupervised: model.isPlacardSupervised,
+            majorReportedAt: model.majorReportedAt
+        )
+    }
+
+    private static func snapshot(of model: MonthlyInspectionReport) -> MonthlyInspectionReportDTO {
+        MonthlyInspectionReportDTO(
+            id: model.id,
+            projectId: model.projectId,
+            periodStart: model.periodStart,
+            periodEnd: model.periodEnd,
+            generatedAt: model.generatedAt,
+            signerName: model.signerName,
+            signedAt: model.signedAt,
+            pdfRelPath: model.pdfRelPath,
+            contentHash: model.contentHash
         )
     }
 
@@ -708,6 +802,20 @@ public enum LibrarySerializer {
             name: model.name,
             categoryId: model.categoryId,
             isBuiltIn: model.isBuiltIn,
+            sortOrder: model.sortOrder,
+            createdAt: model.createdAt,
+            scope: model.scope,
+            content: model.content,
+            method: model.method,
+            frequencyRaw: model.frequencyRaw
+        )
+    }
+
+    private static func snapshot(of model: MajorHazardCriterion) -> MajorHazardCriterionDTO {
+        MajorHazardCriterionDTO(
+            id: model.id,
+            text: model.text,
+            sourceNote: model.sourceNote,
             sortOrder: model.sortOrder,
             createdAt: model.createdAt
         )

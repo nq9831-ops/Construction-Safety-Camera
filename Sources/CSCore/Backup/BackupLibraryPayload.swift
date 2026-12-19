@@ -48,6 +48,12 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
     /// 隐患单据。
     public var hazards: [HazardDTO]?
 
+    /// 月度检查报告记录（批次C余项，853号令第19条）。
+    public var monthlyInspectionReports: [MonthlyInspectionReportDTO]?
+
+    /// 重大事故隐患判定表条目（批次C余项，853号令第17条）。
+    public var majorHazardCriteria: [MajorHazardCriterionDTO]?
+
     public init(
         exportedAt: Date,
         projects: [ProjectDTO],
@@ -64,7 +70,9 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
         checklistItems: [ChecklistItemDTO],
         subcontractors: [SubcontractorDTO]? = nil,
         subcontractorOfficers: [SubcontractorOfficerDTO]? = nil,
-        hazards: [HazardDTO]? = nil
+        hazards: [HazardDTO]? = nil,
+        monthlyInspectionReports: [MonthlyInspectionReportDTO]? = nil,
+        majorHazardCriteria: [MajorHazardCriterionDTO]? = nil
     ) {
         self.schemaVersion = LibraryPayload.currentSchemaVersion
         self.exportedAt = exportedAt
@@ -83,6 +91,8 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
         self.subcontractors = subcontractors
         self.subcontractorOfficers = subcontractorOfficers
         self.hazards = hazards
+        self.monthlyInspectionReports = monthlyInspectionReports
+        self.majorHazardCriteria = majorHazardCriteria
     }
 
     /// 快照里的记录总数（清单的 `recordCount` 与它同源）。
@@ -91,7 +101,8 @@ public struct LibraryPayload: Codable, Equatable, Sendable {
             + watermarkRules.count + captures.count + photos.count + fileAssets.count
             + tags.count + auditLogs.count + (userProfile == nil ? 0 : 1) + checklistItems.count
             + (subcontractors?.count ?? 0) + (subcontractorOfficers?.count ?? 0)
-            + (hazards?.count ?? 0)
+            + (hazards?.count ?? 0) + (monthlyInspectionReports?.count ?? 0)
+            + (majorHazardCriteria?.count ?? 0)
     }
 
     // MARK: 编解码
@@ -520,13 +531,23 @@ public struct ChecklistItemDTO: Codable, Equatable, Sendable {
     public var sortOrder: Int
     public var createdAt: Date
 
+    /// 排查清单四要素（853号令第15条，批次C余项）：均为可选，旧备份无这些键时解码为 `nil`。
+    public var scope: String?
+    public var content: String?
+    public var method: String?
+    public var frequencyRaw: String?
+
     public init(
         id: String,
         name: String,
         categoryId: String,
         isBuiltIn: Bool,
         sortOrder: Int,
-        createdAt: Date
+        createdAt: Date,
+        scope: String? = nil,
+        content: String? = nil,
+        method: String? = nil,
+        frequencyRaw: String? = nil
     ) {
         self.id = id
         self.name = name
@@ -534,6 +555,10 @@ public struct ChecklistItemDTO: Codable, Equatable, Sendable {
         self.isBuiltIn = isBuiltIn
         self.sortOrder = sortOrder
         self.createdAt = createdAt
+        self.scope = scope
+        self.content = content
+        self.method = method
+        self.frequencyRaw = frequencyRaw
     }
 }
 
@@ -652,6 +677,20 @@ public struct HazardDTO: Codable, Equatable, Sendable {
     /// 复查时间。`nil` = 未复查。
     public var reviewedAt: Date?
 
+    /// 曾判定为重大（持久标记，状态流转到待复查/已关闭后仍保留）。`nil` = 旧备份未带该键，
+    /// 恢复时按 `statusRaw == "major"` 回落（与 `Hazard.wasEverMajor` 的默认推导一致）。
+    public var wasEverMajor: Bool?
+
+    /// 判定为重大隐患时勾中的判定表条目 id（`MajorHazardCriterion.id`）。`nil` = 旧备份未带该键，
+    /// 留痕性质的字段，恢复时原样保留，不做回落推导。
+    public var majorCriteriaCheckedIds: [String]?
+
+    /// 挂牌督办标记（批次C余项，853号令第17条）。`nil` = 旧备份未带该键，按 false 回落
+    /// （纯人工标记，没有默认推导逻辑，缺键等同未打过标）。
+    public var isPlacardSupervised: Bool?
+    /// 验收后报告监管部门的留痕时间（批次C余项，853号令第17/18条）。`nil` = 尚未报告。
+    public var majorReportedAt: Date?
+
     public init(
         id: String,
         projectId: String?,
@@ -675,7 +714,11 @@ public struct HazardDTO: Codable, Equatable, Sendable {
         rectificationReply: String? = nil,
         replyItemsRaw: Data? = nil,
         reviewResult: String? = nil,
-        reviewedAt: Date? = nil
+        reviewedAt: Date? = nil,
+        wasEverMajor: Bool? = nil,
+        majorCriteriaCheckedIds: [String]? = nil,
+        isPlacardSupervised: Bool? = nil,
+        majorReportedAt: Date? = nil
     ) {
         self.id = id
         self.projectId = projectId
@@ -700,5 +743,68 @@ public struct HazardDTO: Codable, Equatable, Sendable {
         self.replyItemsRaw = replyItemsRaw
         self.reviewResult = reviewResult
         self.reviewedAt = reviewedAt
+        self.wasEverMajor = wasEverMajor
+        self.majorCriteriaCheckedIds = majorCriteriaCheckedIds
+        self.isPlacardSupervised = isPlacardSupervised
+        self.majorReportedAt = majorReportedAt
+    }
+}
+
+/// 月度检查报告记录（批次C余项，853号令第19条）。PDF 本身走 `FileAsset`/`FileStore`
+/// 老路径备份，这里只备份结构化元数据（周期、签字人、哈希）。
+public struct MonthlyInspectionReportDTO: Codable, Equatable, Sendable {
+    public var id: String
+    public var projectId: String?
+    public var periodStart: Date
+    public var periodEnd: Date
+    public var generatedAt: Date
+    public var signerName: String?
+    public var signedAt: Date?
+    public var pdfRelPath: String
+    public var contentHash: String?
+
+    public init(
+        id: String,
+        projectId: String?,
+        periodStart: Date,
+        periodEnd: Date,
+        generatedAt: Date,
+        signerName: String?,
+        signedAt: Date?,
+        pdfRelPath: String,
+        contentHash: String?
+    ) {
+        self.id = id
+        self.projectId = projectId
+        self.periodStart = periodStart
+        self.periodEnd = periodEnd
+        self.generatedAt = generatedAt
+        self.signerName = signerName
+        self.signedAt = signedAt
+        self.pdfRelPath = pdfRelPath
+        self.contentHash = contentHash
+    }
+}
+
+/// 重大事故隐患判定表条目（批次C余项，853号令第17条）。目录用户自行维护，详见模型文件头注释。
+public struct MajorHazardCriterionDTO: Codable, Equatable, Sendable {
+    public var id: String
+    public var text: String
+    public var sourceNote: String
+    public var sortOrder: Int
+    public var createdAt: Date
+
+    public init(
+        id: String,
+        text: String,
+        sourceNote: String,
+        sortOrder: Int,
+        createdAt: Date
+    ) {
+        self.id = id
+        self.text = text
+        self.sourceNote = sourceNote
+        self.sortOrder = sortOrder
+        self.createdAt = createdAt
     }
 }

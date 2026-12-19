@@ -26,6 +26,8 @@ public enum ModelContainerFactory {
         Subcontractor.self,
         SubcontractorOfficer.self,
         Hazard.self,
+        MonthlyInspectionReport.self,
+        MajorHazardCriterion.self,
     ]
 
     /// 构造容器。
