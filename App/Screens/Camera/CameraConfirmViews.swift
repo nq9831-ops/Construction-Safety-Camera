@@ -38,6 +38,9 @@ struct PhotoConfirmView: View {
     @State private var categoryId: String
     @State private var itemName: String
     @State private var isArchived: Bool
+    /// 隐患流转（批次 B）：选 hazard/rectify_before 栏目时收集的两项输入。
+    @State private var subcontractorId: String?
+    @State private var deadline: Date
     @State private var renderedImage: UIImage?
     @State private var renderTask: Task<Void, Never>?
     @State private var isSaving = false
@@ -49,6 +52,14 @@ struct PhotoConfirmView: View {
         _categoryId = State(initialValue: pending.draft.categoryId)
         _itemName = State(initialValue: pending.draft.itemName)
         _isArchived = State(initialValue: pending.draft.isArchived)
+        _deadline = State(initialValue: HazardFlow.defaultDeadline(
+            from: pending.draft.capturedAt, calendar: .current
+        ))
+    }
+
+    /// 当前栏目是否进隐患流转（语义钉死在 hazard / rectify_before）。
+    private var isHazardFlow: Bool {
+        HazardFlowUI.isFlowCategory(categoryId)
     }
 
     var body: some View {
@@ -59,7 +70,11 @@ struct PhotoConfirmView: View {
         .background(CSToken.bg.ignoresSafeArea())
         // 确认页是相机流程的黑场延续：钉住深色，浅色 App 主题下不变。
         .preferredColorScheme(.dark)
-        .onAppear { renderPreview(immediate: true) }
+        .onAppear {
+            activateHazardFlowIfNeeded()
+            renderPreview(immediate: true)
+        }
+        .onChange(of: categoryId) { activateHazardFlowIfNeeded() }
         .onChange(of: categoryId) { renderPreview() }
         .onChange(of: itemName) { renderPreview() }
         .onChange(of: isArchived) { renderPreview() }
@@ -113,6 +128,13 @@ struct PhotoConfirmView: View {
                 .frame(minHeight: 42)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .submitLabel(.done)
+            if isHazardFlow {
+                HazardFlowSection(
+                    draft: pending.draft,
+                    subcontractorId: $subcontractorId,
+                    deadline: $deadline
+                )
+            }
             HStack(spacing: 12) {
                 Button(role: .cancel) {
                     // 重拍 = 丢弃本次照片字节（还没入库，直接返回取景即可）
@@ -211,7 +233,20 @@ struct PhotoConfirmView: View {
         draft.categoryId = categoryId
         draft.itemName = itemName.trimmingCharacters(in: .whitespacesAndNewlines)
         draft.isArchived = isArchived
+        // 隐患责任分包商随流水线写进 Capture（HazardFlow.issue 会再写一遍，两处一致）。
+        draft.subcontractorID = isHazardFlow ? subcontractorId : nil
         return draft
+    }
+
+    /// 进入隐患流转时初始化默认值：分包商取该工程的默认（没有就未指派），
+    /// 时限重置为拍摄时刻起 3 天。
+    private func activateHazardFlowIfNeeded() {
+        guard isHazardFlow else { return }
+        deadline = HazardFlow.defaultDeadline(from: pending.draft.capturedAt, calendar: .current)
+        if let defaultId = env.defaultSubcontractorId(for: pending.draft.projectId),
+           env.subcontractor(id: defaultId) != nil {
+            subcontractorId = defaultId
+        }
     }
 
     private func save() {
@@ -219,10 +254,23 @@ struct PhotoConfirmView: View {
         isSaving = true
         let draft = editedDraft
         let layout = CaptureIngest.layout(for: env.profile(), statusTitle: draft.statusTitle)
+        let flowActive = isHazardFlow
+        let flowSubcontractorId = subcontractorId
+        let flowDeadline = deadline
+        let flowContent = itemName.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             do {
                 // 重活在后台执行器上跑：保存期间「保存中」的转圈不卡，界面照常响应。
-                _ = try await env.ingest.ingestPhotoInBackground(pending.data, draft: draft, layout: layout, in: env.context)
+                let result = try await env.ingest.ingestPhotoInBackground(pending.data, draft: draft, layout: layout, in: env.context)
+                // 隐患流转：单据建在 Capture 之后（同库同事务批），编号自动生成。
+                if flowActive, let capture = env.capture(id: result.captureId) {
+                    env.issueHazard(
+                        for: capture,
+                        subcontractor: env.subcontractor(id: flowSubcontractorId),
+                        content: flowContent,
+                        deadline: flowDeadline
+                    )
+                }
                 env.save()
                 onFinish()
             } catch {
@@ -248,6 +296,9 @@ struct VideoConfirmView: View {
 
     @State private var categoryId: String
     @State private var itemName: String
+    /// 隐患流转（批次 B）：选 hazard/rectify_before 栏目时收集的两项输入。
+    @State private var subcontractorId: String?
+    @State private var deadline: Date
     @State private var thumbnail: UIImage?
     @State private var isSaving = false
     @State private var saveError: String?
@@ -257,6 +308,14 @@ struct VideoConfirmView: View {
         self.onFinish = onFinish
         _categoryId = State(initialValue: pending.draft.categoryId)
         _itemName = State(initialValue: pending.draft.itemName)
+        _deadline = State(initialValue: HazardFlow.defaultDeadline(
+            from: pending.draft.capturedAt, calendar: .current
+        ))
+    }
+
+    /// 当前栏目是否进隐患流转（语义钉死在 hazard / rectify_before）。
+    private var isHazardFlow: Bool {
+        HazardFlowUI.isFlowCategory(categoryId)
     }
 
     var body: some View {
@@ -272,6 +331,8 @@ struct VideoConfirmView: View {
             let data = await CaptureIngest.videoThumbnailJPEG(at: pending.url)
             thumbnail = data.flatMap { UIImage(data: $0) }
         }
+        .onAppear { activateHazardFlowIfNeeded() }
+        .onChange(of: categoryId) { activateHazardFlowIfNeeded() }
         .alert("归档失败", isPresented: Binding(
             get: { saveError != nil },
             set: { if !$0 { saveError = nil } }
@@ -318,6 +379,13 @@ struct VideoConfirmView: View {
                 .frame(minHeight: 42)
                 .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .submitLabel(.done)
+            if isHazardFlow {
+                HazardFlowSection(
+                    draft: pending.draft,
+                    subcontractorId: $subcontractorId,
+                    deadline: $deadline
+                )
+            }
             HStack(spacing: 12) {
                 Button(role: .cancel) {
                     // 重拍：丢弃录像——临时文件必须删掉，明文视频不能滞留
@@ -384,13 +452,28 @@ struct VideoConfirmView: View {
         var draft = pending.draft
         draft.categoryId = categoryId
         draft.itemName = itemName.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft.subcontractorID = isHazardFlow ? subcontractorId : nil
         return draft
+    }
+
+    /// 进入隐患流转时初始化默认值（与照片确认页同口径）。
+    private func activateHazardFlowIfNeeded() {
+        guard isHazardFlow else { return }
+        deadline = HazardFlow.defaultDeadline(from: pending.draft.capturedAt, calendar: .current)
+        if let defaultId = env.defaultSubcontractorId(for: pending.draft.projectId),
+           env.subcontractor(id: defaultId) != nil {
+            subcontractorId = defaultId
+        }
     }
 
     private func save() {
         guard !isSaving else { return }
         isSaving = true
         let draft = editedDraft
+        let flowActive = isHazardFlow
+        let flowSubcontractorId = subcontractorId
+        let flowDeadline = deadline
+        let flowContent = itemName.trimmingCharacters(in: .whitespacesAndNewlines)
         Task {
             do {
                 let result = try await env.ingest.ingestVideo(
@@ -399,6 +482,15 @@ struct VideoConfirmView: View {
                     draft: draft,
                     in: env.context
                 )
+                // 隐患流转：视频同样可作整改前证据建单。
+                if flowActive, let capture = env.capture(id: result.captureId) {
+                    env.issueHazard(
+                        for: capture,
+                        subcontractor: env.subcontractor(id: flowSubcontractorId),
+                        content: flowContent,
+                        deadline: flowDeadline
+                    )
+                }
                 env.save()
                 // 入库完成（字节已加密落盘）再删明文临时文件
                 deleteTempFile()
