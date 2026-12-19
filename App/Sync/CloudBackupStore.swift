@@ -420,7 +420,8 @@ final class CloudBackupStore: ObservableObject {
                 deviceName: UIDevice.current.name,
                 appVersion: Self.appVersionText(),
                 recordCount: payload.recordCount,
-                files: scan.entries
+                files: scan.entries,
+                evidenceChain: EvidenceChainService(store: env.store).syncSummary(in: env.context)
             )
             try await provider.upload(data: try manifest.encoded(), to: Self.manifestPath, onProgress: nil)
             completed += 1

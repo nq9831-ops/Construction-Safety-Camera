@@ -73,13 +73,19 @@ public struct BackupManifest: Codable, Equatable, Sendable {
     public var recordCount: Int
     /// `files/` 下的媒体文件条目。`path` 为库内相对路径（不含 `files/` 前缀）。
     public var files: [BackupFileEntry]
+    /// 证据链摘要（批次 E 追加的可选字段）：算法 / 存量锚点 / 链头 / 条数 / 时间。
+    ///
+    /// 向后兼容铁律：追加字段一律 optional + `decodeIfPresent`，不 bump
+    /// `formatVersion`；为 nil 时 JSON 中整个键省略，旧包与既有测试向量不受影响。
+    public var evidenceChain: EvidenceChainSummary?
 
     public init(
         createdAt: Date,
         deviceName: String,
         appVersion: String,
         recordCount: Int,
-        files: [BackupFileEntry]
+        files: [BackupFileEntry],
+        evidenceChain: EvidenceChainSummary? = nil
     ) {
         self.formatVersion = BackupManifest.currentFormatVersion
         self.createdAt = createdAt
@@ -87,6 +93,7 @@ public struct BackupManifest: Codable, Equatable, Sendable {
         self.appVersion = appVersion
         self.recordCount = recordCount
         self.files = files
+        self.evidenceChain = evidenceChain
     }
 
     /// 包内媒体文件的总字节数（密文）。用于恢复前给用户预估体积。
