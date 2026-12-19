@@ -37,7 +37,7 @@ targets:
         DEVELOPMENT_TEAM: H4FTZZFAAH
         CODE_SIGN_STYLE: Automatic
         # 构建号随每次真机推送递增：设置页「版本」里能一眼区分装的是不是新包。
-        CURRENT_PROJECT_VERSION: "3"
+        CURRENT_PROJECT_VERSION: "4"
         MARKETING_VERSION: "0.1.0"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: 施工相机·安全员
