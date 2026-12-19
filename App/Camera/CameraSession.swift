@@ -89,6 +89,9 @@ final class CameraSession: NSObject, ObservableObject {
         /// 没有可用摄像头（模拟器、设备被占用且无法恢复）。
         case unavailable
         case failed(String)
+        /// 会话被系统临时抢占（来电、其他App占用摄像头/麦克风、多任务分屏、系统压力等），
+        /// 会自动恢复，不等同于 `.failed`——UI 应提示"相机暂时不可用"而非永久错误态。
+        case interrupted(String)
     }
 
     enum Authorization: Equatable {
@@ -131,6 +134,10 @@ final class CameraSession: NSObject, ObservableObject {
     private var photoGate = InFlightPhotoGate()
     private var focusObservation: NSKeyValueObservation?
     private var durationTimer: Task<Void, Never>?
+    /// AVCaptureSession 中断/恢复/运行时错误通知的观察者句柄，init 时注册、deinit 时移除。
+    private var interruptionObserver: NSObjectProtocol?
+    private var interruptionEndedObserver: NSObjectProtocol?
+    private var runtimeErrorObserver: NSObjectProtocol?
     private var captureAngle: CGFloat = 90
     // 只在 captureQueue 上读写，主线程不碰。
     nonisolated(unsafe) private var outputsAdded = false
@@ -146,6 +153,13 @@ final class CameraSession: NSObject, ObservableObject {
         videoOutput.alwaysDiscardsLateVideoFrames = true
         videoOutput.setSampleBufferDelegate(recorder, queue: captureQueue)
         audioOutput.setSampleBufferDelegate(recorder, queue: captureQueue)
+        observeSessionNotifications()
+    }
+
+    deinit {
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
+        if let interruptionEndedObserver { NotificationCenter.default.removeObserver(interruptionEndedObserver) }
+        if let runtimeErrorObserver { NotificationCenter.default.removeObserver(runtimeErrorObserver) }
     }
 
     // MARK: - 生命周期
@@ -153,7 +167,9 @@ final class CameraSession: NSObject, ObservableObject {
     /// 请求权限 → 配置 → 启动。幂等，可重复调用。
     func start() async {
         switch state {
-        case .running, .configuring: return
+        // `.interrupted`：会话仍已配置，系统会自行恢复（见 handleSessionInterruptionEnded），
+        // 这里重新配置反而会打断恢复流程；恢复失败时那边会把状态落到 `.idle`，下次 start() 再重配。
+        case .running, .configuring, .interrupted: return
         case .idle, .unavailable, .failed: break
         }
 
@@ -233,6 +249,101 @@ final class CameraSession: NSObject, ObservableObject {
             }
         }
         state = .idle
+    }
+
+    // MARK: - 会话中断 / 恢复 / 运行时错误
+
+    /// 注册 AVCaptureSession 的三个关键通知。只在 init 时调用一次——`session` 实例
+    /// 随对象生命周期不变，无需在 start/stop 时重复注册。
+    private func observeSessionNotifications() {
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: .AVCaptureSessionWasInterrupted,
+            object: session,
+            queue: nil
+        ) { [weak self] notification in
+            let rawValue = (notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? NSNumber)?.intValue
+            let reason = rawValue.flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
+            Task { @MainActor [weak self] in
+                self?.handleSessionInterrupted(reason: reason)
+            }
+        }
+        interruptionEndedObserver = NotificationCenter.default.addObserver(
+            forName: .AVCaptureSessionInterruptionEnded,
+            object: session,
+            queue: nil
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleSessionInterruptionEnded()
+            }
+        }
+        runtimeErrorObserver = NotificationCenter.default.addObserver(
+            forName: .AVCaptureSessionRuntimeError,
+            object: session,
+            queue: nil
+        ) { [weak self] notification in
+            let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
+            Task { @MainActor [weak self] in
+                self?.handleSessionRuntimeError(error)
+            }
+        }
+    }
+
+    /// 来电、FaceTime、其他App占用摄像头/麦克风、多任务分屏、系统压力等场景下，
+    /// 系统会自动挂起会话；此前完全未监听这组通知，UI 会一直显示 `.running`，
+    /// 用户对着实际已冻结的取景器操作，在途拍照请求也永不回调（见下方 capturePhoto 超时兜底）。
+    private func handleSessionInterrupted(reason: AVCaptureSession.InterruptionReason?) {
+        guard case .running = state else { return }
+        let message = Self.describeInterruption(reason)
+        state = .interrupted(message)
+        failAllInFlightPhotos()
+    }
+
+    /// 中断结束：系统会在短暂延迟后自行恢复 `session.isRunning`，这里回读真实状态
+    /// 而不是直接假定恢复成功。
+    private func handleSessionInterruptionEnded() {
+        guard case .interrupted = state else { return }
+        captureQueue.async { [weak self] in
+            guard let self else { return }
+            let running = self.session.isRunning
+            Task { @MainActor [weak self] in
+                self?.state = running ? .running : .idle
+            }
+        }
+    }
+
+    /// 运行时错误：`mediaServicesWereReset` 按官方建议重新 `startRunning()`；
+    /// 其余错误视为不可恢复，置为 `.failed` 由 UI 提示用户重新进入拍照页。
+    private func handleSessionRuntimeError(_ error: AVError?) {
+        failAllInFlightPhotos()
+        guard error?.code == .mediaServicesWereReset else {
+            state = .failed(error?.localizedDescription ?? "相机运行时错误")
+            return
+        }
+        captureQueue.async { [weak self] in
+            self?.session.startRunning()
+        }
+    }
+
+    /// 与 `stop()` 中的清理逻辑保持一致：让所有在途拍照请求立即失败，重置闸门，
+    /// 避免中断期间已提交但永不回调的请求把闸门永久占满。
+    private func failAllInFlightPhotos() {
+        for delegate in inFlightPhotoDelegates {
+            delegate.failIfPending(CameraSessionError.notRunning)
+        }
+        inFlightPhotoDelegates.removeAll()
+        photoGate = InFlightPhotoGate()
+        isCapturingPhoto = false
+    }
+
+    private static func describeInterruption(_ reason: AVCaptureSession.InterruptionReason?) -> String {
+        switch reason {
+        case .videoDeviceNotAvailableInBackground: "App已进入后台，摄像头暂不可用"
+        case .audioDeviceInUseByAnotherClient: "麦克风被其他App占用"
+        case .videoDeviceInUseByAnotherClient: "摄像头被其他App占用"
+        case .videoDeviceNotAvailableWithMultipleForegroundApps: "多任务分屏下摄像头不可用"
+        case .videoDeviceNotAvailableDueToSystemPressure: "系统压力过高，摄像头暂停"
+        default: "相机会话被系统中断"
+        }
     }
 
     // MARK: - 镜头 / 闪光 / 手电 / 画幅
@@ -451,6 +562,17 @@ final class CameraSession: NSObject, ObservableObject {
                     connection.videoRotationAngle = wantedAngle
                 }
                 self.photoOutput.capturePhoto(with: settings, delegate: delegate)
+            }
+            // 超时兜底：若中断/硬件异常发生在请求提交之后、系统回调之前（见
+            // `handleSessionInterrupted` 的注释），`didFinishProcessingPhoto` 可能永不
+            // 触发，continuation 永不 resume，调用方会无限期挂起、在途闸门被永久占满。
+            // 8 秒远超正常拍照耗时，超时后主动判失败并释放闸门；`failIfPending`/
+            // `finishPhoto` 均已做幂等保护，和真实回调竞态也不会重复扣减。
+            Task { [weak self, weak delegate] in
+                try? await Task.sleep(for: .seconds(8))
+                guard let delegate else { return }
+                delegate.failIfPending(CameraSessionError.photoEncodingFailed)
+                self?.finishPhoto(id: delegate.id)
             }
         }
     }

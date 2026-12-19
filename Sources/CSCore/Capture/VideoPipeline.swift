@@ -94,7 +94,11 @@ public struct VideoResult: Sendable {
 ///
 /// 为什么不复用 `CapturePipeline`：那条路径的每一步都围着「原图 → 解码 →
 /// 合成水印 → 重新编码」转，视频没有这一段；硬塞进去会让两个管线的分支互相污染。
-public struct VideoPipeline {
+///
+/// 与 `CapturePipeline` 同样拆成两段式、重活与主线程脱钩：`prepare`（`nonisolated`）
+/// 做加密落盘与哈希，不接触 `ModelContext`；`insert`（`@MainActor`）只建实体、建关系。
+/// `persist` 保留，语义等价于 `prepare` + `insert`，供「主线程一次跑完」的既有调用方使用。
+public struct VideoPipeline: Sendable {
 
     private let store: FileStore
     private let crypto: FileCrypto
@@ -106,36 +110,58 @@ public struct VideoPipeline {
         self.thumbnailMaxEdge = thumbnailMaxEdge
     }
 
-    @discardableResult
-    public func persist(_ input: VideoInput, in context: ModelContext) throws -> VideoResult {
+    /// 阶段一（重活）：加密落盘、写缩略图、算哈希。`nonisolated`，可在后台执行器调用，
+    /// 不触碰 `ModelContext`——视频文件通常比照片大得多，加密耗时更长，不该堵主线程。
+    /// 中途失败会清理本次已写入的文件，不留悬空文件（与 `CapturePipeline.prepare` 一致）。
+    public nonisolated func prepare(_ input: VideoInput) throws -> PreparedVideo {
         let captureId = UUID().uuidString
         let photoId = UUID().uuidString
+        var writtenPaths: [String] = []
+        do {
+            // 1. 视频加密落盘（与照片同一套 FileStore / FileCrypto）
+            let videoRelPath = "Videos/\(captureId).enc"
+            try store.write(try crypto.encrypt(input.videoData), to: videoRelPath)
+            writtenPaths.append(videoRelPath)
 
-        // 1. 视频加密落盘（与照片同一套 FileStore / FileCrypto）
-        let videoRelPath = "Videos/\(captureId).enc"
-        try store.write(try crypto.encrypt(input.videoData), to: videoRelPath)
+            // 2. 缩略图：明文 JPEG，落 Caches/thumbs，供台账滚动时直接解码
+            let thumbnailRelPath = try ThumbnailRenderer.assetRelPath(
+                forPhotoId: photoId,
+                maxEdge: thumbnailMaxEdge
+            )
+            let storageRel = ThumbnailRenderer.storagePath(fromAssetRelPath: thumbnailRelPath)
+            let thumbURL = URL.cachesDirectory.appendingPathComponent(storageRel)
+            try FileManager.default.createDirectory(
+                at: thumbURL.deletingLastPathComponent(),
+                withIntermediateDirectories: true
+            )
+            try input.thumbnailJPEG.write(to: thumbURL, options: .atomic)
 
-        // 2. 缩略图：明文 JPEG，落 Caches/thumbs，供台账滚动时直接解码
-        let thumbnailRelPath = try ThumbnailRenderer.assetRelPath(
-            forPhotoId: photoId,
-            maxEdge: thumbnailMaxEdge
-        )
-        let storageRel = ThumbnailRenderer.storagePath(fromAssetRelPath: thumbnailRelPath)
-        let thumbURL = URL.cachesDirectory.appendingPathComponent(storageRel)
-        try FileManager.default.createDirectory(
-            at: thumbURL.deletingLastPathComponent(),
-            withIntermediateDirectories: true
-        )
-        try input.thumbnailJPEG.write(to: thumbURL, options: .atomic)
+            // 3. 哈希对编码后字节算——事后补算没有证明力
+            let hash = SHA256.hash(data: input.videoData)
+                .map { String(format: "%02x", $0) }
+                .joined()
 
-        // 3. 哈希对编码后字节算——事后补算没有证明力
-        let hash = SHA256.hash(data: input.videoData)
-            .map { String(format: "%02x", $0) }
-            .joined()
+            return PreparedVideo(
+                captureId: captureId,
+                photoId: photoId,
+                videoRelPath: videoRelPath,
+                thumbnailRelPath: thumbnailRelPath,
+                originalHash: hash,
+                videoByteCount: input.videoData.count,
+                thumbnailByteCount: input.thumbnailJPEG.count
+            )
+        } catch {
+            removeWrittenFiles(writtenPaths)
+            throw error
+        }
+    }
 
-        // 4. 记录
+    /// 阶段二（轻活，主线程）：只建实体、建关系，不做任何 IO。`ModelContext` 不允许
+    /// 跨线程使用，这一步必须在主线程——语义与 `CapturePipeline.insert` 完全对齐。
+    @MainActor
+    public func insert(_ prepared: PreparedVideo, input: VideoInput, in context: ModelContext) -> VideoResult {
         let capture = Capture(
-            id: captureId,
+            id: prepared.captureId,
             projectId: input.projectId,
             siteId: input.siteId,
             categoryId: input.categoryId,
@@ -155,12 +181,12 @@ public struct VideoPipeline {
             subcontractorID: input.subcontractorID
         )
         let photo = Photo(
-            id: photoId,
+            id: prepared.photoId,
             role: .video,
-            originalPath: videoRelPath,
+            originalPath: prepared.videoRelPath,
             watermarkedPath: "",
-            originalHash: hash,
-            thumbPath: thumbnailRelPath,
+            originalHash: prepared.originalHash,
+            thumbPath: prepared.thumbnailRelPath,
             durationSeconds: input.durationSeconds
         )
         context.insert(capture)
@@ -170,15 +196,15 @@ public struct VideoPipeline {
         let assets = [
             FileAsset(
                 kind: .original,
-                relPath: videoRelPath,
+                relPath: prepared.videoRelPath,
                 isEncrypted: true,
-                byteSize: input.videoData.count
+                byteSize: prepared.videoByteCount
             ),
             FileAsset(
                 kind: .thumb,
-                relPath: thumbnailRelPath,
+                relPath: prepared.thumbnailRelPath,
                 isEncrypted: false,
-                byteSize: input.thumbnailJPEG.count
+                byteSize: prepared.thumbnailByteCount
             ),
         ]
         for asset in assets {
@@ -187,11 +213,41 @@ public struct VideoPipeline {
         }
 
         return VideoResult(
-            captureId: captureId,
-            photoId: photoId,
-            videoRelPath: videoRelPath,
-            thumbnailRelPath: thumbnailRelPath,
-            originalHash: hash
+            captureId: prepared.captureId,
+            photoId: prepared.photoId,
+            videoRelPath: prepared.videoRelPath,
+            thumbnailRelPath: prepared.thumbnailRelPath,
+            originalHash: prepared.originalHash
         )
     }
+
+    /// 执行全链路并写入 `context`。语义等价于 `prepare` + `insert`，保留给
+    /// 「主线程一次跑完」的既有调用方（`AppEnvironment`、测试）；调用方负责 `context.save()`。
+    @discardableResult
+    @MainActor
+    public func persist(_ input: VideoInput, in context: ModelContext) throws -> VideoResult {
+        let prepared = try prepare(input)
+        return insert(prepared, input: input, in: context)
+    }
+
+    /// prepare 中途失败：把本次已落盘的文件删干净，不留悬空文件
+    /// （与 `CapturePipeline.removeWrittenFiles` 同一套逻辑：缩略图落在 Caches，
+    /// 加密原件落在 `store` 根下，两边路径前缀不同，分别删）。
+    nonisolated private func removeWrittenFiles(_ relPaths: [String]) {
+        for path in relPaths {
+            try? store.delete(relativePath: path)
+        }
+    }
+}
+
+/// `prepare` 的产物：入库（`insert`）所需的全部值类型字段，不持有实体引用——
+/// `prepare` 可在任意执行器上跑，而 SwiftData 实体只能在主线程的 `ModelContext` 里创建。
+public struct PreparedVideo: Sendable {
+    public let captureId: String
+    public let photoId: String
+    public let videoRelPath: String
+    public let thumbnailRelPath: String
+    public let originalHash: String
+    public let videoByteCount: Int
+    public let thumbnailByteCount: Int
 }

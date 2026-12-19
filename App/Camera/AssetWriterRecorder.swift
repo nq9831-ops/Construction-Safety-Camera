@@ -192,56 +192,69 @@ final class AssetWriterRecorder: NSObject, AVCaptureVideoDataOutputSampleBufferD
         let height = max(2, Int(dimensions.height) / 2 * 2)
 
         let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
-        // 码率按像素流量估：1080p30 ≈ 10 Mbps，4K30 ≈ 40 Mbps。
-        let pixelsPerFrame = Double(width) * Double(height)
-        let framesPerSecond = 30.0
-        let bitsPerPixel = 0.16
-        let bitRate = Int64(pixelsPerFrame * framesPerSecond * bitsPerPixel)
-        let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: width,
-            AVVideoHeightKey: height,
-            AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: bitRate,
-                AVVideoExpectedSourceFrameRateKey: 30,
-                AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
-            ],
-        ])
-        video.expectsMediaDataInRealTime = true
-        let adaptor = AVAssetWriterInputPixelBufferAdaptor(
-            assetWriterInput: video,
-            sourcePixelBufferAttributes: [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
-                kCVPixelBufferWidthKey as String: width,
-                kCVPixelBufferHeightKey as String: height,
-            ]
-        )
-        guard writer.canAdd(video) else { throw RecorderError.writer("无法加入视频轨") }
-        writer.add(video)
-
-        var audio: AVAssetWriterInput?
-        if !muted {
-            let track = AVAssetWriterInput(mediaType: .audio, outputSettings: [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVNumberOfChannelsKey: 2,
-                AVSampleRateKey: 44_100,
-                AVEncoderBitRateKey: 128_000,
+        // 写入器构造后到 `self.writer` 真正赋值之前的这段，任何一步失败都要主动清理——
+        // `cancel()`/`finish()` 的收尾逻辑都靠 `self.writer != nil` 才找得到它，
+        // 顺序错配会让已建好的空文件永远留在临时目录里，没人追踪、没人删除。
+        do {
+            // 码率按像素流量估：1080p30 ≈ 10 Mbps，4K30 ≈ 40 Mbps。
+            let pixelsPerFrame = Double(width) * Double(height)
+            let framesPerSecond = 30.0
+            let bitsPerPixel = 0.16
+            let bitRate = Int64(pixelsPerFrame * framesPerSecond * bitsPerPixel)
+            let video = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: width,
+                AVVideoHeightKey: height,
+                AVVideoCompressionPropertiesKey: [
+                    AVVideoAverageBitRateKey: bitRate,
+                    AVVideoExpectedSourceFrameRateKey: 30,
+                    AVVideoProfileLevelKey: AVVideoProfileLevelH264HighAutoLevel,
+                ],
             ])
-            track.expectsMediaDataInRealTime = true
-            if writer.canAdd(track) {
-                writer.add(track)
-                audio = track
+            video.expectsMediaDataInRealTime = true
+            let adaptor = AVAssetWriterInputPixelBufferAdaptor(
+                assetWriterInput: video,
+                sourcePixelBufferAttributes: [
+                    kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+                    kCVPixelBufferWidthKey as String: width,
+                    kCVPixelBufferHeightKey as String: height,
+                ]
+            )
+            guard writer.canAdd(video) else { throw RecorderError.writer("无法加入视频轨") }
+            writer.add(video)
+
+            var audio: AVAssetWriterInput?
+            if !muted {
+                let track = AVAssetWriterInput(mediaType: .audio, outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVNumberOfChannelsKey: 2,
+                    AVSampleRateKey: 44_100,
+                    AVEncoderBitRateKey: 128_000,
+                ])
+                track.expectsMediaDataInRealTime = true
+                if writer.canAdd(track) {
+                    writer.add(track)
+                    audio = track
+                }
             }
-        }
 
-        guard writer.startWriting() else {
-            throw RecorderError.writer(writer.error?.localizedDescription ?? "无法开始写入")
-        }
+            guard writer.startWriting() else {
+                throw RecorderError.writer(writer.error?.localizedDescription ?? "无法开始写入")
+            }
 
-        self.writer = writer
-        videoInput = video
-        audioInput = audio
-        self.adaptor = adaptor
+            self.writer = writer
+            videoInput = video
+            audioInput = audio
+            self.adaptor = adaptor
+        } catch {
+            // 走到这里 `self.writer` 必然还是 nil，上面提到的清理逻辑摸不到这个
+            // 已经建好的写入器与磁盘文件，这里主动收尾，不依赖 `self.writer` 的存在。
+            if writer.status == .writing {
+                writer.cancelWriting()
+            }
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
     }
 
     private func finish(into continuation: CheckedContinuation<Output, Error>) {

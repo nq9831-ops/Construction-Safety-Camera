@@ -24,6 +24,22 @@ extension CameraScreen {
             }
             .frame(width: photoRect.width, height: photoRect.height)
             .position(x: photoRect.midX, y: photoRect.midY)
+        case .interrupted(let reason):
+            // 来电 / 其他App占用摄像头 / 多任务分屏等临时中断：与 `.failed` 区分开——
+            // 不给“去设置”按钮，用转圈暗示会自动恢复，不需要用户动手处理。
+            VStack(spacing: 12) {
+                ProgressView().controlSize(.large).tint(.white)
+                Text(reason)
+                    .font(.system(size: 14))
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 32)
+                Text("相机会自动恢复")
+                    .font(.system(size: 12))
+                    .foregroundStyle(CSToken.text2)
+            }
+            .frame(width: photoRect.width, height: photoRect.height)
+            .position(x: photoRect.midX, y: photoRect.midY)
         case .failed(let reason):
             VStack(spacing: 16) {
                 Image(systemName: "exclamationmark.triangle")
