@@ -241,9 +241,3 @@ erDiagram
 | `docs/ui-design.md` | UI 设计系统：原则、视觉 token、五个界面结构、验收判据、落地顺序 |
 
 界面实现前先读 `docs/ui-design.md`；视觉 token 落在 `Sources/CSCore/DesignSystem/Tokens.swift`，正文与实现不得散写数值。
-
-## 10. CI 与真机推送脚本（基础设施补充）
-
-- `.github/workflows/ci.yml`：push/PR 到 `main` 触发，macOS 26 runner 上依次跑 `swift test --disable-sandbox` → 向量冻结校验 → `xcodegen generate` → iOS 模拟器构建（`-destination 'generic/platform=iOS Simulator'`，不依赖具体模拟器型号）。
-- `Scripts/check-vectors.sh`：在临时目录重跑 `csc-vectors` 生成器并与 `docs/vectors/` 做语义比对（GCM nonce 随机导致密文字节每次不同，不能直接逐字节 diff；比对文件清单、明文参照、manifest/key.wrap 去随机字段后的内容及冻结样本自洽性）。
-- `Scripts/push-device.sh`：真机推送防呆脚本（默认设备 UDID `00008150-001E15A40133C01C`）。检查工作区干净 → 递增 `project.yml` 的 `CURRENT_PROJECT_VERSION`（`--no-bump` 跳过）→ `xcodegen generate` → `-target ConstructionSafetyCamera -sdk iphoneos` 构建 → 校验二进制时间戳 / 关键符号 / `CFBundleVersion` → 安装（默认不启动，`--launch` 才启动；`--build-only` 只构建校验）。本机若遇 Xcode 包清单沙箱错误，执行 `defaults write com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox -bool YES` 并重启 Xcode。

@@ -170,7 +170,14 @@ xcrun xcresulttool export attachments --path shots.xcresult --output-path shots
 | 锁屏快拍扩展 | 完成（LockedCameraCapture 扩展 + Control Widget / `CameraCaptureIntent`），入口是否出现需真机上手动确认 |
 | 团队协作 | 预留入口（未实现，本版本是单人取证工具）；真正的 iCloud 同步待付费开发者账号后用 CloudKit 实现 |
 | UI 测试 | 逐屏截图用例 + 详情翻页回归 + 首次引导回归 + 云备份分组回归 `UITests/ScreenshotTests.swift`（引导用例需 `TEST_RUNNER_UITEST_RESET=1`） |
-| 可运行测试 | `swift test` 全绿（CSCore 逻辑层，297 个用例，含云备份内核）；`Tests/AppTests` 在模拟器上跑 App 层单测（视频水印合成器、相机拍照设置等 9 个） |
+| 可运行测试 | `swift test --disable-sandbox` 全绿（CSCoreTests 464 + MacStationCoreTests 43 = 507 用例，含云备份内核、证据链、备份健康度）；`Tests/AppTests` 在模拟器上跑 App 层单测（视频水印合成器、相机拍照设置等 9 个）；真机待验见 `docs/device-checklist.md` |
+
+## 持续集成与真机推送脚本
+
+- `.github/workflows/ci.yml`：push/PR 到 `main` 触发，macOS runner 上依次跑 `swift test` → 向量冻结校验 → `xcodegen generate` → iOS 模拟器构建（`generic/platform=iOS Simulator`，不依赖具体模拟器型号）。
+- `Scripts/check-vectors.sh`：在临时目录重跑 `csc-vectors` 生成器并与 `docs/vectors/` 语义比对（文件清单、明文参照、manifest/key.wrap 去随机字段、样本自洽性），保证跨平台测试向量未被误改。
+- `Scripts/push-device.sh`：真机推送防呆脚本（默认设备 UDID `00008150-001E15A40133C01C`）。检查工作区 → 递增 `project.yml` 的 `CURRENT_PROJECT_VERSION`（`--no-bump` 跳过）→ `xcodegen generate` → `-target ConstructionSafetyCamera -sdk iphoneos` 构建 → 校验二进制时间戳 / 关键符号 / `CFBundleVersion` 防旧包 → 安装（默认不启动，`--launch` 才启动；`--build-only` 只构建校验）。
+- 本机沙箱环境注意：`swift test` 需加 `--disable-sandbox`；xcodebuild 需 `OTHER_SWIFT_FLAGS='$(inherited) -disable-sandbox'`，必要时先 `defaults write com.apple.dt.Xcode IDEPackageSupportDisableManifestSandbox -bool YES`。**不要用 scheme 方式做真机构建**（会静默跳过 App 目标，BUILD SUCCEEDED 但装的是旧包）。
 
 **验证边界**：
 
